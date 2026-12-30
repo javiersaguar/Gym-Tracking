@@ -92,16 +92,16 @@ export function RestDock({
               {/* Al volver el reloj, el texto se aparta para hacerle sitio. */}
               <div className={cx('min-w-0 flex-1', !resting && 'aside')}>
                 <div key={next.key} className="swap">
-                  <p className="truncate text-caption text-ink-muted">
+                  <p className="text-caption text-ink-muted">
                     {next.which}, {next.exercise}
                   </p>
-                  <p className="tnum mt-0.5 truncate text-title font-semibold text-ink">
+                  <p className="tnum mt-0.5 text-title font-semibold text-ink">
                     {next.values ?? 'Sin apuntar'}
                   </p>
                   {next.origin && <p className="truncate text-micro text-ink-faint">{next.origin}</p>}
                 </div>
               </div>
-              <Button variant="accent" icon="hecho" onClick={onMark} className="h-[3.25rem] px-5">
+              <Button variant="accent" icon="hecho" onClick={onMark} className="h-[3.25rem] shrink-0 px-5 max-[359px]:px-3">
                 Hecha
               </Button>
             </div>

@@ -293,7 +293,7 @@ export function Segmented<T extends string>({
             }}
             aria-pressed={active}
             className={cx(
-              'relative min-w-0 truncate rounded-sm px-2 py-2 text-caption font-semibold transition-colors duration-pop',
+              'relative min-w-0 truncate rounded-sm px-1 py-2 text-caption font-semibold transition-colors duration-pop max-[359px]:px-0.5 max-[359px]:text-[12px]',
               active ? 'text-ink' : 'text-ink-faint hover:text-ink-muted',
             )}
           >

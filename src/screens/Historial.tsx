@@ -126,12 +126,12 @@ export function Historial({
                           {relativeDay(r.session.start)}
                           {r.session.feel != null && <ScaleDots value={r.session.feel} />}
                         </span>
-                        <span className="mt-0.5 block truncate text-title font-semibold text-ink">{r.session.dayName}</span>
-                        <span className="tnum mt-0.5 block truncate text-caption text-ink-muted">
+                        <span className="mt-0.5 block text-title font-semibold text-ink">{r.session.dayName}</span>
+                        <span className="tnum mt-0.5 block text-caption text-ink-muted">
                           {tonnage(r.stats.tonnage)}, {plural(Math.round(r.stats.sets), 'serie')}, {duration(r.stats.durationSec)}
                         </span>
                         {r.muscles.length > 0 && (
-                          <span className="block truncate text-caption text-ink-faint">{r.muscles.join(', ')}</span>
+                          <span className="block text-caption text-ink-faint">{r.muscles.join(', ')}</span>
                         )}
                       </span>
                       <span className="shrink-0 text-right">
