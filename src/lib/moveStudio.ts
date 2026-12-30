@@ -193,8 +193,8 @@ function momentOf(t: number): number {
 
 /** Lo que tarda en coger y en soltar el ritmo. */
 const EASE = 0.35;
-/** A más de sesenta imágenes por segundo no se ve mejor y se gasta más. */
-const FRAME = 1000 / 75;
+/** Ahorra trabajo en pantallas rápidas manteniendo el ritmo a 60 Hz. */
+const FRAME = 1000 / 65;
 
 let stage: { stop: () => void; redraw: () => void } | null = null;
 
@@ -255,7 +255,7 @@ export async function perform(
       }
     }
     const turning = settle(spin, dt, 0.05);
-    redraw();
+    if (wait <= 0 || turning) redraw();
     if (done < total || turning) raf = requestAnimationFrame(tick);
     else {
       last = 0;

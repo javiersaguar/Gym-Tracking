@@ -568,7 +568,7 @@ export const ExerciseCard = memo(function ExerciseCard({
     <section data-glide aria-label={ex.name} className="card px-3 pb-3 pt-3.5">
       <header className="flex items-start gap-3 pb-2 pl-1.5">
         <button type="button" onClick={() => onMenu(exIdx)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
-          <ExerciseThumb id={ex.exerciseId} size="md" play={next} />
+          <ExerciseThumb id={ex.exerciseId} size="md" play={next == null ? null : ex.exerciseId} />
           <span className="min-w-0 flex-1 pt-0.5">
             <span className="block text-title font-semibold leading-snug text-ink">{ex.name}</span>
             <span className="mt-1 block text-caption text-ink-muted">

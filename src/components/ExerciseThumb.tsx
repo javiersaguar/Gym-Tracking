@@ -159,7 +159,7 @@ export function ExerciseThumb({
   useEffect(() => {
     if (play == null || !ready || cue.current === play) return;
     cue.current = play;
-    if (!prefersReduced()) void go(REPS, SETTLE);
+    if (!prefersReduced()) void go(1, SETTLE);
   }, [play, ready]);
 
   const tile = cx('relative overflow-hidden rounded-lg bg-sunken', size === 'sm' ? 'h-12 w-12' : 'h-20 w-20');
