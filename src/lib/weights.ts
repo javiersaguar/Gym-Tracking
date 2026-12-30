@@ -17,8 +17,8 @@ function stack(jalon: boolean): number[] {
 const stacks = { normal: stack(false), jalon: stack(true) };
 
 /** Desde una cifra manual o antigua, salta a la primera placa en esa dirección. */
-export function nextWeight(id: string, current: number, direction: 1 | -1, step: number): number {
-  const scale = plateScale(id);
+export function nextWeight(id: string, current: number, direction: 1 | -1, step: number, routineId?: string): number {
+  const scale = plateScale(id, routineId);
   if (!scale) return Math.max(0, Math.min(MAX_WEIGHT, current + direction * step));
   const weights = stacks[scale];
   if (direction === 1) return weights.find((weight) => weight > current) ?? current;
@@ -29,8 +29,8 @@ export function nextWeight(id: string, current: number, direction: 1 | -1, step:
 }
 
 /** El ejemplo usa las mismas placas que los controles de la sesión. */
-export function nearestWeight(id: string, target: number, step: number): number {
-  const scale = plateScale(id);
+export function nearestWeight(id: string, target: number, step: number, routineId?: string): number {
+  const scale = plateScale(id, routineId);
   if (!scale) return Math.max(step, Math.round(target / step) * step);
   return stacks[scale].reduce((best, weight) =>
     Math.abs(weight - target) < Math.abs(best - target) ? weight : best,

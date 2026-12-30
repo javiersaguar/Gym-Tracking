@@ -56,7 +56,9 @@ describe('consejo del próximo entreno', () => {
     ]);
     const result = analyse(data, [], {}, 2.5);
     expect(result.exercises[0]?.advice.text).toContain('77');
-    expect(result.exercises[1]?.advice.text).toContain('73');
+    expect(result.exercises[1]?.advice.text).toContain('70,5');
+    const village = analyse({ ...data, routineId: 'pueblo' }, [], {}, 2.5);
+    expect(village.exercises[1]?.advice.text).toContain('73');
     expect(result.exercises[2]?.advice.text).toContain('68');
   });
 

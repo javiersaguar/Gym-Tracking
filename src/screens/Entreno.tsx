@@ -311,6 +311,7 @@ export function Entreno({
             firstSet={i === 0}
             rule={settings.restRule}
             step={settings.weightStep}
+            routineId={active.routineId}
             onOpen={openSet}
             onMark={mark}
             onMenu={showMenu}

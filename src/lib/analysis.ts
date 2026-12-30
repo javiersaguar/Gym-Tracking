@@ -105,7 +105,7 @@ function lastTime(history: Session[], exerciseId: string, dayId: string) {
  * tres repeticiones, el peso se queda corto aunque el número diga que vas
  * bien.
  */
-function advise(ex: LoggedExercise, step: number): ExerciseReview['advice'] {
+function advise(ex: LoggedExercise, step: number, routineId?: string): ExerciseReview['advice'] {
   const done = ex.sets.filter(isFilled);
   if (!done.length) return { move: 'nuevo', text: 'Sin series registradas.' };
 
@@ -115,7 +115,7 @@ function advise(ex: LoggedExercise, step: number): ExerciseReview['advice'] {
   const [low, high] = ex.repRange;
   const reps = done.map(repsOf);
   const topWeight = Math.max(...done.map(setHeaviest));
-  const up = nextWeight(ex.exerciseId, topWeight, 1, step);
+  const up = nextWeight(ex.exerciseId, topWeight, 1, step, routineId);
 
   const rirs = done.map((s) => s.rir).filter((x): x is number => x != null);
   const minRir = rirs.length ? Math.min(...rirs) : null;
@@ -131,7 +131,7 @@ function advise(ex: LoggedExercise, step: number): ExerciseReview['advice'] {
   if (rirs.length === done.length && minRir != null && minRir >= 3 && worst >= low) {
     return {
       move: 'sube',
-      text: `Ni en la serie más dura bajaste de RIR ${minRir}: el peso te queda corto. Sube a ${kilos(nextWeight(ex.exerciseId, up, 1, step))}.`,
+      text: `Ni en la serie más dura bajaste de RIR ${minRir}: el peso te queda corto. Sube a ${kilos(nextWeight(ex.exerciseId, up, 1, step, routineId))}.`,
     };
   }
 
@@ -143,7 +143,7 @@ function advise(ex: LoggedExercise, step: number): ExerciseReview['advice'] {
   }
   if (worst < low) {
     const at = setHeaviest(done[reps.indexOf(worst)] as LoggedSet);
-    const lower = nextWeight(ex.exerciseId, at, -1, step);
+    const lower = nextWeight(ex.exerciseId, at, -1, step, routineId);
     if (!lower) return { move: 'mantiene', text: `Mantén ${kilos(at)} y busca llegar a ${low} repeticiones.` };
     return {
       move: 'baja',
@@ -247,7 +247,7 @@ export function analyse(
         restAvg: st.restAvg,
         rirAvg: st.rirAvg,
         capacity: st.capacity,
-        advice: advise(ex, weightStep),
+        advice: advise(ex, weightStep, session.routineId),
       } satisfies ExerciseReview;
     })
     .filter((x): x is ExerciseReview => x !== null);

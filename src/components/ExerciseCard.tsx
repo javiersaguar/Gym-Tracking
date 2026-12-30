@@ -298,6 +298,7 @@ function SetRow({
   flash,
   record,
   step,
+  routineId,
   onOpen,
   onMark,
   register,
@@ -315,6 +316,7 @@ function SetRow({
   flash: boolean;
   record: boolean;
   step: number;
+  routineId?: string;
   onOpen: (exIdx: number, setIdx: number | null) => void;
   onMark: (exIdx: number, setIdx: number, side?: Side) => void;
   register: (exIdx: number, setIdx: number, el: HTMLElement | null) => void;
@@ -354,7 +356,7 @@ function SetRow({
           value={now?.weight ?? 0}
           ghost={hint?.weight}
           onChange={(v) => write(side, { weight: v })}
-          adjust={(current, direction) => nextWeight(ex.exerciseId, current, direction, step)}
+          adjust={(current, direction) => nextWeight(ex.exerciseId, current, direction, step, routineId)}
           max={MAX_WEIGHT}
           tight={oneByOne}
         />
@@ -503,6 +505,7 @@ export type ExerciseCardProps = {
   firstSet: boolean;
   rule: RestRule;
   step: number;
+  routineId?: string;
   onOpen: (exIdx: number, setIdx: number | null) => void;
   onMark: (exIdx: number, setIdx: number, side?: Side) => void;
   onMenu: (exIdx: number) => void;
@@ -529,6 +532,7 @@ export const ExerciseCard = memo(function ExerciseCard({
   firstSet,
   rule,
   step,
+  routineId,
   onOpen,
   onMark,
   onMenu,
@@ -612,6 +616,7 @@ export const ExerciseCard = memo(function ExerciseCard({
               flash={flash === set.id}
               record={beats && set.done && setE1RM(set) === top}
               step={step}
+              routineId={routineId}
               onOpen={onOpen}
               onMark={onMark}
               register={register}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG_IDS, plateScale } from './routine';
+import { CATALOG_IDS, plateScale, VILLAGE_ROUTINE } from './routine';
 import { nextWeight, nearestWeight } from './weights';
 
 const common = [0, 5, 9, 14, 18, 23, 27, 32, 36, 41, 45, 50, 54, 59, 64, 68];
@@ -18,11 +18,24 @@ describe('pesos de la sesión', () => {
     }
   });
 
-  it('los dos jalones saltan de 68 a 77 y las elevaciones laterales a 73', () => {
+  it('los dos jalones saltan de 68 a 77 y las elevaciones laterales usan discos en Gimnasio', () => {
     expect(nextWeight('jalon-cerrado', 68, 1, 2.5)).toBe(77);
     expect(nextWeight('jalon-pecho', 68, 1, 2.5)).toBe(77);
-    expect(nextWeight('laterales-maquina', 68, 1, 2.5)).toBe(73);
-    expect(nextWeight('laterales-polea', 68, 1, 2.5)).toBe(73);
+    expect(nextWeight('laterales-maquina', 68, 1, 2.5)).toBe(70.5);
+    expect(nextWeight('laterales-polea', 68, 1, 2.5)).toBe(70.5);
+  });
+
+  it('solo los ejercicios elegidos usan placas en Gimnasio y Pueblo conserva sus escalas', () => {
+    const ids = CATALOG_IDS.filter((id) => plateScale(id));
+    expect(ids).toEqual([
+      'jalon-cerrado', 'jalon-pecho', 'gironda-uni', 'pull-over', 'hombro-posterior',
+      'predicador-maquina', 'curl-bayesian', 'contractora', 'extension-triceps', 'triceps-nuca',
+      'aductor', 'femoral-sentado', 'extension-cuadriceps', 'abs-maquina',
+    ]);
+    for (const id of ['laterales-maquina', 'prensa', 'jaca', 'curl-femoral', 'press-plano-maquina']) {
+      expect(nextWeight(id, 68, 1, 2.5, 'principal')).toBe(70.5);
+      expect(nextWeight(id, 68, 1, 2.5, VILLAGE_ROUTINE)).toBe(73);
+    }
   });
 
   it('desde un peso manual se elige la siguiente placa en la dirección pulsada', () => {
