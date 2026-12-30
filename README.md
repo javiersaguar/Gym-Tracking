@@ -1,20 +1,15 @@
 # Gym Tracking
 
 App personal de seguimiento de entrenamiento. Trae la rutina ya cargada, cronómetro de descanso,
-y un análisis de cada sesión que mide el progreso por grupo muscular. **Funciona entera sin conexión**:
-no hay servidor, ni cuenta, ni red que se pueda caer a mitad de una serie.
+y un análisis de cada sesión que mide el progreso por grupo muscular. La aplicación instalada funciona sin conexión. Los datos se guardan en el navegador del dispositivo.
 
 ## Qué hace
 
 - **Portada de entrada.** Al abrir la app no te cae encima un panel de control: una portada dice qué día
   toca, con un solo botón para empezar y las secciones como un índice. Desde dentro, la marca de la
   barra superior devuelve siempre aquí.
-- **La rutina ya está dentro.** El ciclo de 10 días completo, con sus ejercicios, series y rangos de
-  repeticiones. Se puede editar: añadir y quitar series, quitar ejercicios, meter otros, cambiar el
-  descanso objetivo o reordenarlos.
-- **Apuntar una serie son dos toques.** Cada serie trae ya puesto el peso de la última vez; se ajusta
-  con los pulsadores (mantener pulsado acelera) o se escribe la cifra directamente. Debajo del nombre
-  del ejercicio siempre está lo que hiciste la vez anterior.
+- **La rutina ya está dentro.** Gimnasio tiene 11 días, con descanso entre el segundo día y pierna. El primer press de cada día de pecho se hace en multipower. Pueblo tiene cuatro días de espalda, pecho, brazo y pierna. Cada rutina conserva su posición y admite cambios de orden, ejercicios y series.
+- **Apuntar una serie son dos toques.** Al marcar una serie se completan los huecos con el peso y las repeticiones del mismo día del ciclo anterior. Si falta esa referencia, se indica el origen de la alternativa. Los valores escritos a mano tienen prioridad.
 - **Dos cronómetros.** Uno mide la sesión entera desde que empiezas; el otro arranca solo al marcar una
   serie y lo paras tú cuando vas a la siguiente. Sin objetivo que cumplir: en un gimnasio lleno el
   descanso lo decide la cola de la prensa. El tiempo se calcula desde el instante de arranque, así que
@@ -29,6 +24,7 @@ no hay servidor, ni cuenta, ni red que se pueda caer a mitad de una serie.
 - **Repeticiones parciales, además del RIR.** Son la otra mitad de la misma pregunta —cómo acabó la
   serie—, así que van en la misma tarjeta. Cuentan media repetición en el tonelaje y **no** entran en el
   1RM estimado: un recorrido a medias mueve trabajo, pero no demuestra fuerza en el rango completo.
+- **Descansos cortos.** Por defecto, un descanso medido de menos de 60 segundos cuenta como 180 segundos. Se conserva la medición para recuperarla al cambiar la regla. Los tiempos manuales y los descansos entre lados son independientes de esta corrección.
 - **El descanso se puede corregir a mano**, tocando el propio rótulo. Olvidarse del cronómetro es lo
   normal, y un descanso mal apuntado no deja un hueco inocente: es lo que el algoritmo usa para separar
   la mejora real del efecto del descanso, así que una cifra mala tuerce la lectura de la sesión entera.
@@ -37,11 +33,10 @@ no hay servidor, ni cuenta, ni red que se pueda caer a mitad de una serie.
 - **El descanso se queda escrito entre serie y serie.** Al parar el cronómetro, el tiempo medido
   aparece justo donde ocurrió y se queda ahí: al mirar la tarjeta después se ve el ritmo real del
   ejercicio sin abrir nada.
-- **Aviso de versión nueva.** Cuando se despliega una actualización, la app lo dice y la aplica al
-  recargar. Sin eso, un móvil con la app instalada seguía sirviendo la copia vieja de la caché.
+- **Aviso de versión nueva.** La app descarga la actualización en segundo plano. Si hay un entreno abierto, espera a que la aceptes fuera de la pantalla de entreno.
 - **Análisis al cerrar el entreno.** Índice de progreso por grupo muscular, récords batidos, lectura de
   qué ha pasado y qué peso tocar la próxima vez en cada ejercicio.
-- **Progreso, en cuatro vistas** y con el tramo de días que elijas (7, 14, 30, 90 o un año):
+- **Progreso, en cinco vistas** y con el tramo de días que elijas (7, 14, 30, 90 o un año):
   - **Mapa** — una figura en tres dimensiones que **se gira los 360 grados arrastrando** y se acerca
     pellizcando, donde **cada músculo es una pieza del cuerpo** y se colorea él, no una mancha encima.
     Al tocar un músculo sale su nombre y, desde ahí, se entra a su **mapa de detalle**: el grupo
@@ -50,11 +45,13 @@ no hay servidor, ni cuenta, ni red que se pueda caer a mitad de una serie.
     romboides—. Escala térmica como la de un mapa del tiempo: azul lo menos entrenado, rojo lo más. El
     color no son los kilos: es cómo de atendido está el grupo, mezclando volumen semanal, frecuencia,
     RIR y progreso.
+  - **Ciclo** compara cada día con la última vez que se hizo ese mismo día en la misma rutina.
   - **Kilos** — tonelaje total por músculo y por ejercicio, desde series × repeticiones × peso.
   - **Fuerza** — evolución del 1RM estimado, tonelaje sesión a sesión y **tabla de récords por
     repetición** (mejor peso a 5, a 8, a 10…) de cada ejercicio.
   - **Descanso** — nube de puntos de descanso frente a rendimiento con la curva del modelo encima,
     para comprobar con tus propios datos si la fórmula te describe.
+- **Miniaturas animadas.** Cada ejercicio muestra una repetición al llegar a él. Al tocar la imagen se abre la demostración, con giro manual y opción de repetirla. El descanso puede atenuar la pantalla tras 12 segundos de inactividad.
 - **Datos de ejemplo.** Abajo del todo en la portada hay un botón que carga un histórico de catorce
   semanas para poder recorrer la app llena antes de tener datos propios: el mapa coloreado, las
   gráficas con forma, los récords y el registro. Está construido para enseñar lo que la app sabe
@@ -77,201 +74,51 @@ donde estabas y la pantalla de Hoy te lo dice para que no parezca que la app se 
 La posición se re-ancla siempre al día que **entrenas**, no a una cuenta interna: si eliges el día 5 a
 mano, mañana toca el 6.
 
-## Cómo se mide el progreso cuando los descansos no son uniformes
+## Cómo se mide el progreso
 
-Este es el problema de fondo de la app. En un gimnasio lleno el descanso lo decide la cola de la
-prensa, no tú. Si el índice premiara meter más trabajo por minuto, un día de esperas se leería como
-un bajón de forma — que es justo lo contrario de lo que pasó.
+El índice de cada grupo combina un 55 % de fuerza estimada y un 45 % de volumen ajustado. La referencia de cada ejercicio es la mediana de hasta tres sesiones del mismo día del ciclo. El valor 100 indica que se ha igualado esa referencia. El índice de la sesión pondera los grupos por tonelaje.
 
-### Las tres piezas
+- **Fuerza.** La estimación de Epley usa el peso y las repeticiones completas. Para calcular la capacidad se añaden las repeticiones en reserva (RIR) y se limita el total a 15.
+- **Volumen.** El tonelaje suma el peso por las repeticiones de cada lado. Cada parcial cuenta como media repetición. Para comparar sesiones, la app estima el efecto de los descansos y reduce ese ajuste cuando quedan más repeticiones en reserva.
+- **Descansos.** El modelo de la app usa la curva `0,5 + 0,5 × (1 − exp(−segundos / 110))` para la segunda serie y un factor de 0,97 por cada serie posterior. La gráfica compara las repeticiones con la primera serie a igual carga y excluye las correcciones automáticas.
+- **Series.** Se cuenta una serie por músculo principal y media por músculo auxiliar. El reparto de kilos usa las proporciones del catálogo. La aplicación distingue los músculos que solo estabilizan la carga.
+- **Mapa.** El trabajo semanal aporta la mitad de la nota. El resto se reparte entre frecuencia, esfuerzo y progreso según los datos disponibles. El detalle distribuye las series del grupo entre sus porciones. La vista de recuperación muestra el tiempo desde el último trabajo de al menos dos series, con 48 horas como referencia orientativa.
 
-**1. Curva de recuperación.** Con el mismo peso, las repeticiones que puedes hacer dependen de cuánto
-llevas parado, y esa curva se satura:
+Los parámetros de la curva y los pesos de los índices son decisiones de la aplicación. En **Progreso → De dónde salen estas cifras** se explican los límites y se enlazan los estudios sobre [volumen y frecuencia](https://doi.org/10.1007/s40279-025-02344-w), [variabilidad del 1RM](https://doi.org/10.1186/s40798-020-00260-z) y [recuperación](https://pubmed.ncbi.nlm.nih.gov/28965198/).
 
-```
-recuperación(t) = 0,5 + 0,5 · (1 − e^(−t/110s))
-```
+## Instalación y datos
 
-≈71 % con 1 min, ≈83 % con 2 min, ≈90 % con 3 min, ≈97 % con 5 min. Son valores coherentes con lo
-publicado sobre intervalos de descanso. Es una media poblacional, no una medida tuya: sirve para
-descontar el efecto del descanso, no para predecir tu serie exacta. La pestaña **Descanso** dibuja tus
-series reales contra esta curva para que puedas comprobarlo en vez de creértelo.
+En iOS, abre la app en Safari y usa **Compartir → Añadir a pantalla de inicio**. En Android usa **Instalar aplicación** en el menú del navegador. La primera visita descarga los archivos necesarios para entrenar sin conexión.
 
-**2. Amortiguación por RIR.** La pieza que hace que todo funcione. Las series de esta rutina son
-prescritas: paras a las 8 porque pone 8, no porque no puedas más. Si te sobraban tres repeticiones, el
-descanso no decidió nada y no hay nada que descontar; solo cuando acabas cerca del fallo el descanso
-explica el resultado. Sin RIR apuntado se aplica un valor intermedio.
+El historial y la sesión en curso se guardan por separado en `localStorage`. La migración a la versión 3 conserva la clave antigua. IndexedDB guarda copias automáticas cuando se termina un entreno y antes de actualizar, importar, recuperar o borrar datos. Ambas formas de almacenamiento dependen del navegador y del dispositivo.
 
-**3. Atribución.** Al comparar con la referencia, el cambio se parte en dos:
-
-```
-total = efecto del descanso × cambio real
-```
-
-Y la app lo dice con esas palabras: *«Has subido un 8 %. De eso, 3 puntos son porque descansaste 40 s
-más de media; los otros 5 son cambio real.»* También cuando el volumen sale plano pero el descanso no,
-que es el caso que más despista.
-
-### El índice
-
-Dos componentes, y la densidad **fuera**:
-
-| Peso | Componente | Qué es |
-|---|---|---|
-| 0,55 | **Fuerza** | Mejor 1RM estimado por [Epley](https://en.wikipedia.org/wiki/One-repetition_maximum) contando el RIR: `peso × (1 + (reps + RIR)/30)` |
-| 0,45 | **Volumen ajustado** | Σ peso × repeticiones, dividido por el efecto del descanso |
-
-La fuerza **no se normaliza** por el descanso a propósito. Normalizarla parecía elegante y estaba mal:
-convertía «he hecho lo mismo descansando más» en una caída de fuerza del 20 %, con lo que el índice
-seguía bailando al ritmo de la cola de la prensa, solo que al revés. Lo que levantas es lo que
-levantas; el efecto del descanso vive en el volumen, que es donde de verdad manda.
-
-La **densidad** (kg por minuto) se sigue calculando y se enseña, pero fuera del índice: es una medida
-de cómo estaba el gimnasio, no de cómo estás tú.
-
-Todo se compara contra la **mediana de tus tres últimas sesiones de ese grupo** — mediana y no media,
-para que una sesión mala no hunda el listón de las tres siguientes. **100 = igual que tu media
-reciente.** El índice de la sesión entera es la media de los grupos ponderada por tonelaje, para que un
-gemelo no valga lo mismo que una prensa.
-
-Cada serie reparte su estímulo entre los músculos que trabaja, no entero a todos: una prensa cuenta
-0,65 de cuádriceps, 0,25 de glúteo y 0,1 de femoral. De ahí salen las **series efectivas** por grupo.
-
-### El mapa de calor
-
-El color de cada músculo es una puntuación compuesta de cuatro cosas, todas visibles por separado al
-tocarlo para que el número no haya que creérselo a ciegas:
-
-| Componente | Referencia |
-|---|---|
-| **Volumen** | series efectivas por semana frente a la franja recomendada del grupo |
-| **Frecuencia** | días por semana que se toca (dos es el ideal) |
-| **Intensidad** | RIR medio: acercarse al fallo sin pasarse de largo |
-| **Progreso** | índice de las sesiones del periodo |
-
-### El mapa de detalle
-
-Al entrar en un grupo, la misma figura se gira sola para ponerlo de cara y se colorea por porciones.
-Cada serie se reparte dos veces: primero entre grupos, con el reparto del ejercicio, y después entre
-las porciones de cada grupo. Un jalón con agarre cerrado carga 0,62 de dorsal y 0,08 de romboides; un
-remo, al revés. Los veinticuatro ejercicios del catálogo llevan su reparto declarado, y si alguna vez
-se añade uno que no lo tenga, sus series se reparten a partes iguales y la lista lo dice.
-
-La referencia de cada porción es la franja semanal del grupo dividida a partes iguales. Es una
-simplificación conocida —no todas las porciones necesitan el mismo trabajo—, y por eso la lista enseña
-las series de cada una al lado del color en vez de dejar solo el número.
-
-Cuatro músculos quedan tapados por otro en el cuerpo: romboides, vasto intermedio, glúteo menor y
-transverso. El mapa general no los dibuja; el de detalle los levanta encajados dentro del que los
-cubre, como la ventana de una lámina de anatomía, y los marca como capa profunda.
-
-## Instalar en el móvil
-
-Ábrela en el navegador y añádela a la pantalla de inicio (**Compartir → Añadir a pantalla de inicio**
-en iOS; **menú → Instalar aplicación** en Android). A partir de ahí se abre a pantalla completa y
-funciona con o sin cobertura.
-
-## Dónde viven los datos
-
-En el `localStorage` del navegador y en ningún sitio más. No se envían a ninguna parte. Eso significa
-que si borras los datos del navegador o cambias de móvil se van con él: en **Ajustes → Tus datos** hay
-una copia descargable en JSON y su restauración.
+En **Ajustes → Tus datos** puedes descargar el JSON completo y restaurarlo. El CSV sirve para consultar o importar sesiones. En el ejemplo, la sesión y el cronómetro se mantienen aislados del registro real.
 
 ## Desarrollo
 
 ```bash
-npm install
-npm run dev        # servidor de desarrollo
-npm test           # 164 pruebas: algoritmo, porciones, malla del cuerpo, demo, lados y ciclo
-npm run build      # build de producción + service worker
-npm run preview    # sirve el build, con el modo sin conexión activo
-npm run icons      # regenera los PNG del icono a partir de public/icon.svg
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
 ```
 
-El modo sin conexión solo está activo en el build de producción: en `npm run dev` no se registra el
-service worker para que los cambios se vean al instante.
+El build comprueba TypeScript, compila la aplicación y genera el service worker. El modo sin conexión está disponible en producción y en la vista previa. Para desplegar en un subdirectorio, define `BASE_PATH` con las barras inicial y final.
 
-### Estructura
+- `src/lib/` contiene las rutinas, el cálculo de referencias, el registro, la migración, las copias y el análisis.
+- `src/screens/` contiene las pantallas y las cinco vistas de Progreso.
+- `src/components/` contiene los controles, las gráficas y los visores.
+- `src/assets/` contiene la anatomía, la textura y la figura articulada. Los visores usan WebGL 2 y se cargan bajo demanda. El mapa deja de dibujar cuando está quieto. Las miniaturas estáticas se reutilizan desde la caché.
+- `scripts/build-sw.mjs` prepara la caché de cada versión y valida los archivos antes de activarla.
 
-```
-src/
-  lib/
-    types.ts       Modelo de datos
-    routine.ts     Catálogo de ejercicios y el ciclo de 10 días sembrado
-    metrics.ts     El algoritmo: curva de recuperación, capacidad, índice, atribución
-    analysis.ts    El análisis en prosa del final del entreno
-    storage.ts     Persistencia en localStorage
-    timer.ts       Cronómetro de descanso (fuera de React, sobrevive a recargas)
-    actions.ts     Ciclo de vida de la sesión y edición de la rutina
-  components/      Primitivas de interfaz, campos numéricos, gráficos
-    BodyView3D.tsx El visor: giro, pellizco, toque y etiqueta sobre la figura
-    thermal.tsx    La escala térmica, su leyenda y las barras de componente
-  lib/
-    muscleState.ts Puntuación compuesta por grupo, la que colorea el mapa
-    headState.ts   Lo mismo por porción, la que colorea el mapa de detalle
-    heads.ts       Catálogo de porciones y reparto de cada ejercicio entre ellas
-    body3d.ts      La figura: superficies del cuerpo y recorte de cada músculo
-    demo.ts        Genera el histórico de ejemplo y enciende y apaga el modo demo
-    csv.ts         Exportación e importación del registro, fila por serie
-  screens/         Portada · Hoy · Entreno · Resumen · Progreso · Registro · Historial · Rutina · Ajustes
-scripts/
-  build-sw.mjs     Genera el service worker con la lista exacta del build
-  make-icons.mjs   Rasteriza los iconos PNG desde el SVG
-```
+## Créditos
 
-### Diseño
+[BodyParts3D](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html), © The Database Center for Life Science licensed under [CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
 
-Papel blanco, tinta casi negra y un solo azul. El color es un recurso escaso: el negro se gasta en el
-texto y en el botón principal, el azul marca lo activo y dibuja los datos, y los cuatro pasteles de
-estado (bien, atención, error, información) solo aparecen acompañados de texto, nunca solos.
+La malla se simplificó y se ajustó el volumen. Se añadieron el dorsal ancho, el recto y el transverso abdominales y el ligamento de la columna. La figura articulada tiene cabeza de maniquí y manos cerradas.
 
-Titulares en **Instrument Serif** autoalojada (24 KB, precacheada por el service worker, así que sigue
-estando sin conexión); el resto en la tipografía del sistema, que en el móvil da San Francisco o Roboto
-y no cuesta un byte. Sombras por debajo del 5 % de opacidad: la jerarquía la dan el borde de un píxel,
-el contraste de superficie y el espacio. Las listas se separan con líneas, no con una pila de tarjetas
-iguales.
-
-Los gráficos usan **un solo tono**: los grupos musculares son categorías nominales, así que darle un
-color a cada uno gastaría el canal de identidad en repetir lo que ya dice la longitud de la barra. La
-identidad la lleva la etiqueta, escrita siempre al lado. La rampa azul secuencial está validada contra
-el papel (lightness monótona, saltos visibles, extremo claro por encima de 2:1 de contraste), y todo el
-texto cumple 4,5:1 de contraste mínimo.
-
-El mapa de calor es la excepción, y es deliberada: usa escala térmica en vez de la rampa azul. El
-arcoíris tiene mala fama en visualización porque el orden de los tonos no es evidente, pero en un mapa
-corporal la convención meteorológica ya la sabe leer cualquiera. Se compensa por tres vías: los tonos
-van además de oscuro a claro y de vuelta a saturado, cada músculo lleva su cifra escrita en la lista de
-al lado, y la leyenda es un degradado continuo rotulado de 0 a 100.
-
-### La figura
-
-No viene de ningún modelo descargado: se genera con código (`src/lib/body3d.ts`), que es la única
-forma de que la app siga funcionando sin conexión y de que pese lo que pesa. Se construye en dos
-capas. La piel son superficies paramétricas: el tronco, un perfil de secciones horizontales apiladas;
-cada extremidad, un tubo que sigue el eje del hueso, con un triedro en cada punto para que «hacia
-fuera» signifique lo mismo arriba que abajo. Encima, cada músculo es un recorte sobre esa misma piel
-—un tramo de alturas y de ángulos— que se levanta con un perfil abombado y vuelve a ella en los
-bordes, de modo que forma parte del cuerpo en vez de flotar sobre él.
-
-Cada recorte declara además su forma: baja aplana la pieza como una lámina (dorsal, trapecio,
-serrato), alta la redondea como un vientre (bíceps, gemelo, deltoides). El pectoral se declara con los
-ejes cambiados, por filas de ángulo en vez de altura, porque sus fibras convergen en el húmero y con
-filas de altura salía como tres franjas apiladas.
-
-Los pliegues —línea alba, canal de la columna, esternón, cresta de la tibia— se apoyan sobre la piel y
-se oscurecen hacia el centro. Se probó a hundirlos y no se veía ninguno: un parche metido hacia dentro
-queda por detrás de la propia piel, y lo que se veía era la junta clara entre los dos lados, es decir,
-una raya blanca justo donde tenía que haber una sombra.
-
-Los dos lados de un músculo van en la misma malla —el mapa nunca colorea medio bíceps— y todo lo que no
-se mide va en una sola malla de relleno: cuarenta y cuatro llamadas de dibujo en total. El motor de
-gráficos se carga aparte y solo al abrir Progreso, así que la portada y la pantalla de entreno no lo
-tocan; el service worker lo precachea igual. Si el navegador no puede dibujar en 3D, el visor lo dice y
-remite a la lista, que tiene los mismos datos.
-
-Las skills de diseño que guían todo esto están en `.claude/skills/`: `minimalist-skill` y
-`redesign-skill` para el sistema visual, `apple-design` y `emil-design-eng` para el movimiento y el
-detalle de interacción.
+[Phosphor Icons](https://github.com/phosphor-icons/core/blob/main/LICENSE), licencia MIT. [Instrument Serif](https://github.com/google/fonts/tree/main/ofl/instrumentserif), licencia OFL.
 
 ## Despliegue
 
