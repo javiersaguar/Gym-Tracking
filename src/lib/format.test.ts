@@ -25,6 +25,7 @@ describe('cifras con su unidad', () => {
     expect(duration(20)).toBe(nb('<_1_min'));
     expect(duration(48 * 60)).toBe(nb('48_min'));
     expect(duration(72 * 60)).toBe(nb('1_h 12_min'));
+    expect(duration(3599)).toBe(nb('1_h'));
     expect(duration(7200)).toBe(nb('2_h'));
     expect(clock(184.6)).toBe('3:05');
   });

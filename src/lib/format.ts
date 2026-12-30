@@ -13,8 +13,9 @@ export function clock(totalSec: number): string {
 /** Segundos → «1 h 12 min» o «48 min». Para duraciones de sesión. */
 export function duration(totalSec: number): string {
   const s = Math.max(0, Math.round(totalSec));
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
+  const minutes = Math.round(s / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
   if (h > 0) return m > 0 ? `${h}${NB}h ${m}${NB}min` : `${h}${NB}h`;
   /* «0 min» parece un error de la app; decir que fue corto es un dato. */
   if (m < 1) return `<${NB}1${NB}min`;
