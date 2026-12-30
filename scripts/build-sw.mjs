@@ -43,19 +43,22 @@ const hashed = [];
 const plain = {};
 files.forEach((f, i) => {
   if (/^assets\/.+-[\w-]{8}\.\w+$/.test(f)) hashed.push(`${base}${f}`);
-  else plain[`${base}${f}`] = sha256(bodies[i]);
+  // Pages redirige index.html a la raíz. Una navegación sin red necesita
+  // la respuesta directa, sin la redirección que Chrome rechaza al recargar.
+  else plain[f === 'index.html' ? base : `${base}${f}`] = sha256(bodies[i]);
 });
 
 /* La versión del caché es el hash del contenido: si nada cambia, el
    navegador no revalida nada; si cambia un byte, se instala un caché nuevo y
    el viejo se borra en `activate`. */
-const version = sha256(Buffer.concat(bodies)).slice(0, 12);
+const generator = await readFile(fileURLToPath(import.meta.url));
+const version = sha256(Buffer.concat([generator, ...bodies])).slice(0, 12);
 
 const sw = `/* Generado por scripts/build-sw.mjs. No editar a mano. */
 const VERSION = '${version}';
 const PREFIX = 'gym-tracking-';
 const CACHE = PREFIX + VERSION;
-const INDEX = '${base}index.html';
+const INDEX = '${base}';
 const HASHED = ${JSON.stringify(hashed, null, 2)};
 const PLAIN = ${JSON.stringify(plain, null, 2)};
 
