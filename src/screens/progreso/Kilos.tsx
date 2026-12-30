@@ -44,8 +44,8 @@ export function Kilos({
         </div>
         <p className="mt-4 text-caption text-ink-muted">
           {before
-            ? `Los cambios son respecto a los ${days} días anteriores.`
-            : `Cuando lleves más tiempo apuntando, verás el cambio respecto a ${days === 365 ? 'el año anterior' : `los ${days} días anteriores`}.`}
+            ? `Comparación con ${days === 365 ? 'el año anterior' : `los ${days} días anteriores`}.`
+            : `Falta historial para comparar con ${days === 365 ? 'el año anterior' : `los ${days} días anteriores`}.`}
         </p>
       </section>
 
@@ -57,7 +57,7 @@ export function Kilos({
             data={weeks.map((w, i) => ({
               key: w.at,
               value: w.value,
-              label: i === weeks.length - 1 ? 'esta semana, sin acabar' : `semana del ${shortDate(w.at)}`,
+              label: i === weeks.length - 1 ? 'Esta semana' : shortDate(w.at),
             }))}
             format={tonnage}
             reference={mean > 0 ? { value: mean, label: `Media, ${tonnage(mean)}` } : undefined}

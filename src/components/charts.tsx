@@ -1,4 +1,4 @@
-import { type PointerEvent, type ReactNode, type RefCallback, useCallback, useMemo, useState } from 'react';
+import { useLayoutEffect, useRef, type PointerEvent, type ReactNode, type RefCallback, useCallback, useMemo, useState } from 'react';
 import { shortDate } from '../lib/format';
 import { cx } from './ui';
 
@@ -90,12 +90,18 @@ const gutterFor = (marks: Mark[]) => Math.max(0, ...marks.map((m) => m.text.leng
 
 /** El dato que se está leyendo, encima de su marca y sin salirse del gráfico. */
 function Tip({ x, y = 0, width, children }: { x: number; y?: number; width: number; children: ReactNode }) {
-  const side = x < 64 ? '0%' : x > width - 64 ? '-100%' : '-50%';
+  const tip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = tip.current;
+    if (!el) return;
+    const left = Math.max(0, Math.min(x - el.offsetWidth / 2, width - el.offsetWidth));
+    el.style.transform = `translate(${left}px, ${Math.max(0, y - 34)}px)`;
+  }, [x, y, width, children]);
   return (
     <div
+      ref={tip}
       role="status"
-      className="tnum pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded-sm bg-ink px-2 py-1 text-micro font-medium text-paper"
-      style={{ transform: `translate(${x}px, ${Math.max(0, y - 34)}px) translateX(${side})` }}
+      className="tnum pointer-events-none absolute left-0 top-0 flex max-w-full flex-wrap gap-x-1.5 rounded-sm bg-ink px-2 py-1 text-micro font-medium text-paper"
     >
       {children}
     </div>
@@ -161,7 +167,7 @@ export function BarList({
           const row = (
             <>
               <span className="mb-1.5 flex items-baseline justify-between gap-3 text-caption">
-                <span className={cx('min-w-0 truncate text-ink', d.on && 'font-semibold')}>
+                <span className={cx('min-w-0 text-ink', d.on && 'font-semibold')}>
                   {d.swatch && <span aria-hidden className="mr-2 inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: d.swatch }} />}
                   {d.label}
                 </span>
@@ -178,7 +184,7 @@ export function BarList({
                 <span
                   aria-hidden
                   className="grow absolute left-0 top-1/2 -mt-1 h-2 min-w-[2px] rounded-r-[4px] bg-accent"
-                  style={{ width: pct(d.value), '--i': i } as React.CSSProperties}
+                  style={{ width: pct(d.value), '--i': Math.min(i, 8) } as React.CSSProperties}
                 />
               </span>
               {d.note && <span className="mt-1 block text-micro text-ink-muted">{d.note}</span>}
@@ -224,7 +230,7 @@ export function ChangeList({ data, limit, noise, even }: { data: ChangeDatum[]; 
         const row = (
           <>
             <span className="mb-1.5 flex items-baseline justify-between gap-3 text-caption">
-              <span className="truncate text-ink">{d.label}</span>
+              <span className="text-ink">{d.label}</span>
               <span className={cx('tnum shrink-0 font-semibold', even ? 'text-ink' : up && d.value ? 'text-accent-deep' : 'text-ink-muted')}>
                 {d.display}
               </span>
@@ -245,7 +251,7 @@ export function ChangeList({ data, limit, noise, even }: { data: ChangeDatum[]; 
                   up ? 'left-1/2 rounded-r-[4px]' : 'right-1/2 rounded-l-[4px]',
                   up || even ? 'bg-accent' : 'bg-ink-faint',
                 )}
-                style={{ width: w, transformOrigin: up ? 'left' : 'right', '--i': i } as React.CSSProperties}
+                style={{ width: w, transformOrigin: up ? 'left' : 'right', '--i': Math.min(i, 8) } as React.CSSProperties}
               />
             </span>
             {d.note && <span className="mt-1.5 block text-micro text-ink-muted">{d.note}</span>}
@@ -367,7 +373,7 @@ export function TrendLine({
           </svg>
           <Tip x={plot.xs[shown]!} y={plot.ys[shown]!} width={width}>
             {format(points[shown]!.value)}
-            {at != null && <span className="ml-1.5 opacity-70">{shortDate(points[shown]!.at)}</span>}
+            {at != null && <span className="opacity-70">{shortDate(points[shown]!.at)}</span>}
           </Tip>
         </>
       )}
@@ -428,7 +434,7 @@ export function Columns({
   const bottom = height - (ends || reference ? 20 : 2);
   const max = Math.max(...data.map((d) => d.value), reference?.value ?? 0, 1e-6);
   const slot = data.length ? width / data.length : 0;
-  const bar = Math.max(3, Math.min(28, slot - 2));
+  const bar = Math.min(28, slot * 0.8, Math.max(3, slot - 2));
   const y = (v: number) => bottom - (v / max) * (bottom - top);
   const xs = data.map((_, i) => slot * (i + 0.5));
   const { at, bind } = useScrub(xs);
@@ -458,7 +464,7 @@ export function Columns({
                   width: bar,
                   top: y(d.value),
                   height: d.value > 0 ? Math.max(2, bottom - y(d.value)) : 0,
-                  '--i': i,
+                  '--i': Math.min(i, 8),
                 } as React.CSSProperties
               }
             />
@@ -482,7 +488,7 @@ export function Columns({
           {/* Arriba del todo y no pegado a su barra: ahí taparía las de al lado. */}
           <Tip x={xs[shown]!} width={width}>
             {format(focus.value)}
-            <span className="ml-1.5 opacity-70">{focus.label}</span>
+            <span className="opacity-70">{focus.label}</span>
           </Tip>
         </>
       )}
@@ -526,7 +532,10 @@ export function Scatter({
   const marks = ticks(yRange[0], yRange[1], yLabel);
   const gutter = gutterFor(marks);
   /* A la derecha cabe media etiqueta: la última marca cae en el borde. */
-  const px = (x: number) => gutter + 6 + (x / xMax) * (width - gutter - 24);
+  const right = xLabel(xMax).length * 3.5 + 2;
+  const span = Math.max(0, width - gutter - 6 - right);
+  const px = (x: number) => gutter + 6 + (x / xMax) * span;
+  const step = xStep * Math.max(1, Math.ceil((xMax / xStep) * 44 / Math.max(1, span)));
   const py = (y: number) => bottom - ((y - yRange[0]) / (yRange[1] - yRange[0])) * (bottom - top);
   const path = Array.from({ length: 49 }, (_, i) => {
     const x = (i / 48) * xMax;
@@ -554,6 +563,14 @@ export function Scatter({
       style={{ height }}
       role="img"
       aria-label={`${dots.length} series frente a la curva del modelo`}
+      tabIndex={0}
+      onBlur={() => setAt(null)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const step = e.key === 'ArrowRight' ? 1 : -1;
+        setAt((i) => Math.max(0, Math.min(dots.length - 1, (i ?? -1) + step)));
+      }}
       onPointerDown={pick}
       onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons > 0) && pick(e)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setAt(null)}
@@ -569,7 +586,7 @@ export function Scatter({
                 </text>
               </g>
             ))}
-            {Array.from({ length: Math.floor(xMax / xStep) + 1 }, (_, i) => i * xStep).map((v) => (
+            {Array.from({ length: Math.floor(xMax / step) + 1 }, (_, i) => i * step).map((v) => (
               <text
                 key={v}
                 x={px(v)}

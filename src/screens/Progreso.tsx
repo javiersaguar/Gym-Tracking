@@ -104,6 +104,7 @@ function summary(sessions: Session[], days: number): string {
   const done = `${plural(current.sessions, 'entreno')} en ${spanName(days)}. Has movido ${tonnage(current.tonnage)}`;
   if (!before?.tonnage) return `${done}.`;
   const pct = Math.round((current.tonnage / before.tonnage - 1) * 100);
-  if (!pct) return `${done}, lo mismo que en los ${days} anteriores.`;
-  return `${done}, un ${percent(Math.abs(pct))} ${pct > 0 ? 'más' : 'menos'} que en los ${days} anteriores.`;
+  const previous = days === 365 ? 'el año anterior' : `los ${days} días anteriores`;
+  if (!pct) return `${done}, lo mismo que en ${previous}.`;
+  return `${done}, un ${percent(Math.abs(pct))} ${pct > 0 ? 'más' : 'menos'} que en ${previous}.`;
 }
