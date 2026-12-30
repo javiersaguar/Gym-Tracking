@@ -163,6 +163,14 @@ describe('pasar de la versión anterior', () => {
     expect(saved.sessions).toHaveLength(2);
   });
 
+  it('guarda también una rutina personalizada aunque aún no haya entrenos', async () => {
+    disk.setItem(OLD, JSON.stringify({ ...viejo(), sessions: [] }));
+    await open();
+    const saved = JSON.parse(disk.getItem(NEW)!) as Store;
+    expect(saved.routines[0]?.days[0]?.exercises[0]?.plannedSets).toBe(4);
+    expect(saved.settings.weightStep).toBe(1.25);
+  });
+
   it('los ajustes tuyos siguen y los nuevos entran por defecto', async () => {
     disk.setItem(OLD, JSON.stringify(viejo()));
     const { settings } = (await open()).getStore();
@@ -277,6 +285,16 @@ describe('cuando algo va mal', () => {
     expect(store.sessions).toHaveLength(2);
     const aparte = Array.from({ length: disk.length }, (_, i) => disk.key(i)).filter((k) => k?.includes('corrupto'));
     expect(aparte).toHaveLength(1);
+  });
+
+  it('si el navegador bloquea el almacenamiento, se puede entrenar en memoria y se avisa', async () => {
+    const blocked = () => { throw new Error('SecurityError'); };
+    vi.stubGlobal('localStorage', { ...disk, getItem: blocked, setItem: blocked });
+    const app = await open();
+    app.actions.startSession('d1');
+    app.flushNow();
+    expect(app.getStore().active?.dayId).toBe('d1');
+    expect(app.saveFailed()).toBe(true);
   });
 
   it('sin sitio para guardar no se pierde el entreno, y se avisa', async () => {

@@ -148,16 +148,17 @@ function print(raw: string): string {
 }
 
 function parse(key: string): Stored | null {
-  const raw = localStorage.getItem(key);
-  if (!raw) return null;
+  let raw: string | null = null;
   try {
+    raw = localStorage.getItem(key);
+    if (!raw) return null;
     const value = JSON.parse(raw) as Stored;
     return value && typeof value === 'object' ? value : null;
   } catch {
     /* Un JSON roto no puede dejar la app en blanco para siempre: se guarda a
        un lado por si se puede rescatar a mano, y se sigue. */
     try {
-      localStorage.setItem(`${key}:corrupto:${Date.now()}`, raw);
+      if (raw) localStorage.setItem(`${key}:corrupto:${Date.now()}`, raw);
     } catch {
       /* sin espacio para la copia: seguimos igualmente */
     }
@@ -199,7 +200,12 @@ let pendingSnapshot: { reason: SnapshotReason; json: string; sessions: number } 
 /** Lo que hay guardado, y si coincide con lo que ya está en el disco. */
 function read(): { store: Store; saved: boolean } {
   if (typeof localStorage === 'undefined') return { store: emptyStore(), saved: false };
-  const legacyRaw = localStorage.getItem(LEGACY_KEY);
+  let legacyRaw: string | null;
+  try {
+    legacyRaw = localStorage.getItem(LEGACY_KEY);
+  } catch {
+    return { store: emptyStore(), saved: false };
+  }
   const current = parse(KEY);
 
   if (current) {
@@ -284,7 +290,7 @@ export function isDemo(): boolean {
 
 /* Lo recién traído de la versión anterior se escribe ya, sin esperar a que
    cambie nada: así el traspaso queda hecho una sola vez. */
-if (!loaded.saved && state.sessions.length + (state.active ? 1 : 0) > 0) flush();
+if (pendingSnapshot) flush();
 
 export function getStore(): Store {
   return demo ?? state;
@@ -356,7 +362,7 @@ if (typeof window !== 'undefined') {
 
 /** Guarda una copia automática de lo que hay ahora mismo. */
 export function snapshotNow(reason: SnapshotReason): Promise<boolean> {
-  if (demo || !state.sessions.length) return Promise.resolve(false);
+  if (demo || (!state.sessions.length && !state.active)) return Promise.resolve(false);
   return saveSnapshot(reason, JSON.stringify(state), state.sessions.length);
 }
 
@@ -364,7 +370,7 @@ export function snapshotNow(reason: SnapshotReason): Promise<boolean> {
 export function settleSnapshots(): void {
   const p = pendingSnapshot;
   pendingSnapshot = null;
-  if (p?.sessions) void saveSnapshot(p.reason, p.json, p.sessions);
+  if (p) void saveSnapshot(p.reason, p.json, p.sessions);
 }
 
 export function exportJson(): string {

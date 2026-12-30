@@ -1,12 +1,12 @@
-import { flushNow, snapshotNow } from './storage';
+import { flushNow, getStore, saveFailed, snapshotNow } from './storage';
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Versiones nuevas
  *
  * La app se sirve entera desde el móvil, así que una versión nueva se descarga
  * por detrás y espera. Si te pilla con la app abierta sale un aviso y decides
- * tú cuándo; si ya estaba esperando al abrir, se pone sola, porque en ese
- * momento no hay nada a medias.
+ * tú cuándo; si ya estaba esperando al abrir, se pone sola solo si no
+ * hay un entreno en curso.
  *
  * En los dos casos se guarda antes lo último y una copia aparte.
  * ──────────────────────────────────────────────────────────────────────── */
@@ -33,7 +33,11 @@ export function dismissUpdate(): void {
 
 async function apply(worker: ServiceWorker): Promise<void> {
   flushNow();
+  if (saveFailed()) return;
   await snapshotNow('actualizar');
+  // Puede haber cambios mientras se hacía la copia.
+  flushNow();
+  if (saveFailed()) return;
   worker.postMessage('skip-waiting');
 }
 
@@ -54,7 +58,10 @@ async function register(): Promise<void> {
   });
 
   const reg = await sw.register(`${base}sw.js`, { scope: base });
-  if (reg.waiting && sw.controller) void apply(reg.waiting);
+  if (reg.waiting && sw.controller) {
+    if (getStore().active) offer(reg.waiting);
+    else void apply(reg.waiting);
+  }
 
   reg.addEventListener('updatefound', () => {
     const worker = reg.installing;
