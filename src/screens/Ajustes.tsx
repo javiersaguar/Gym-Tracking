@@ -60,8 +60,8 @@ async function save(format: 'json' | 'csv', store: Store) {
 export function Ajustes({ store }: { store: Store }) {
   const { settings, sessions } = store;
   const { restRule: rule } = settings;
-  const jsonInput = useRef<HTMLInputElement>(null);
-  const csvInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [backup, setBackup] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'todo' | 'rutina' | null>(null);
   const [copies, setCopies] = useState(false);
   const [info, setInfo] = useState<{ persisted: boolean; usedKB: number | null } | null>(null);
@@ -79,6 +79,28 @@ export function Ajustes({ store }: { store: Store }) {
   const routine = activeRoutine(store);
   const factory = routine.id === MAIN_ROUTINE || routine.id === VILLAGE_ROUTINE;
   const latest = snaps[0];
+
+  const restore = (text: string) => {
+    const result = importJson(text);
+    setBackup(null);
+    toast(result.ok ? `Copia restaurada, con ${plural(result.sessions, 'entreno')}` : result.error);
+    refresh();
+  };
+
+  const importFile = (text: string) => {
+    // Archivos de iOS puede identificar un JSON como texto o como documento
+    // genérico. El contenido distingue la copia completa del registro CSV.
+    const raw = text.trimStart();
+    if (raw.startsWith('{') || raw.startsWith('[')) {
+      if (sessions.length || store.active) setBackup(raw);
+      else restore(raw);
+      return;
+    }
+    const result = fromCsv(raw);
+    if (!result.ok) return toast(result.error);
+    const added = addSessions(result.data.sessions);
+    toast(added ? `${plural(added, 'entreno añadido', 'entrenos añadidos')}` : 'Ya los tenías todos');
+  };
 
   return (
     <div className="grid grid-cols-1 gap-10">
@@ -216,17 +238,10 @@ export function Ajustes({ store }: { store: Store }) {
         />
         <ActionRow
           icon="cargar"
-          title="Restaurar una copia"
-          hint="Pone lo que hay en el archivo en lugar de lo de ahora."
+          title="Importar JSON o CSV"
+          hint="El JSON restaura la copia completa. El CSV añade los entrenos que falten."
           disabled={demo}
-          onClick={() => jsonInput.current?.click()}
-        />
-        <ActionRow
-          icon="mas"
-          title="Añadir entrenos de un CSV"
-          hint="Solo entran los que falten."
-          disabled={demo}
-          onClick={() => csvInput.current?.click()}
+          onClick={() => fileInput.current?.click()}
         />
 
         <StepRow title="Recordármelo" hint="Entrenos que pueden pasar sin guardar una copia.">
@@ -241,23 +256,19 @@ export function Ajustes({ store }: { store: Store }) {
           />
         </StepRow>
 
-        <FileInput
-          ref={jsonInput}
-          accept="application/json,.json"
-          onText={(text) => {
-            const r = importJson(text);
-            toast(r.ok ? `Copia restaurada, con ${plural(r.sessions, 'entreno')}` : r.error);
-            refresh();
-          }}
-        />
-        <FileInput
-          ref={csvInput}
-          accept="text/csv,.csv"
-          onText={(text) => {
-            const r = fromCsv(text);
-            if (!r.ok) return toast(r.error);
-            const added = addSessions(r.data.sessions);
-            toast(added ? `${plural(added, 'entreno añadido', 'entrenos añadidos')}` : 'Ya los tenías todos');
+        <input
+          ref={fileInput}
+          type="file"
+          className="hidden"
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            try {
+              importFile(await file.text());
+            } catch {
+              toast('No se ha podido leer el archivo. Guárdalo en Archivos y vuelve a elegirlo.');
+            }
           }}
         />
       </section>
@@ -319,6 +330,14 @@ export function Ajustes({ store }: { store: Store }) {
       </Sheet>
 
       <Confirm
+        open={backup !== null}
+        onClose={() => setBackup(null)}
+        title="¿Restaurar la copia JSON?"
+        body="Se sustituirán los entrenos, la sesión en curso, las rutinas y los ajustes de este dispositivo por los de la copia."
+        yes="Restaurar"
+        onYes={() => backup && restore(backup)}
+      />
+      <Confirm
         open={confirm === 'rutina'}
         onClose={() => setConfirm(null)}
         title={`Restaurar «${routine.name}»`}
@@ -356,29 +375,5 @@ function StepRow({ title, hint, children }: { title: string; hint?: string; chil
       </div>
       {children}
     </div>
-  );
-}
-
-function FileInput({
-  ref,
-  accept,
-  onText,
-}: {
-  ref: React.Ref<HTMLInputElement>;
-  accept: string;
-  onText: (text: string) => void;
-}) {
-  return (
-    <input
-      ref={ref}
-      type="file"
-      accept={accept}
-      className="hidden"
-      onChange={async (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (file) onText(await file.text());
-      }}
-    />
   );
 }
