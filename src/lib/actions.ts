@@ -252,6 +252,7 @@ export function markSet(exIdx: number, setIdx: number, measured: number | null, 
 
   const filled = fillFrom(set, suggested(exIdx, setIdx), bySides(ex));
   if (setReps(filled) <= 0) return false;
+  if (set.sideDone && !(set.sideDone === 'izq' ? filled.right?.reps : filled.reps)) return false;
 
   const first = !hasStarted(active);
   /* Si el descanso ya se apuntó al parar el reloj, o a mano, se respeta. */
@@ -327,9 +328,8 @@ export function setPerSide(exIdx: number, perSide: boolean): void {
           e.sets.map((x) =>
             x.done || x.right || !(x.weight || x.reps) ? x : { ...x, right: { weight: x.weight, reps: x.reps } },
           )
-        : /* Al dejar de apuntarlos, el lado derecho se borra: dejarlo escondido
-             seguiría sumando al tonelaje sin que se vea. */
-          e.sets.map((x) => ({ ...x, right: null, sideDone: null })),
+        : /* Solo se descarta la propuesta de las series pendientes. */
+          e.sets.map((x) => (x.done || x.sideDone ? settleSide(x) : { ...x, right: null })),
     })),
   );
   remember(exIdx, { perSide });
@@ -341,7 +341,7 @@ export function setSideRest(exIdx: number, on: boolean): void {
     mapExercise(a, exIdx, (e) => ({
       ...e,
       sideRest: on,
-      sets: on ? e.sets : e.sets.map((x) => (x.sideDone ? { ...x, sideDone: null } : x)),
+      sets: on ? e.sets : e.sets.map(settleSide),
     })),
   );
   remember(exIdx, { sideRest: on });

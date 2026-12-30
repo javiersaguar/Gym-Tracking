@@ -398,10 +398,10 @@ function SetRow({
             {n}
           </span>
           <span className="min-w-0 flex-1 py-1">
-            <span className="flex items-baseline gap-2">
+            <span className="flex flex-wrap items-baseline gap-x-2">
               <span
                 className={cx(
-                  'tnum truncate',
+                  'tnum',
                   done || typed ? 'text-title font-semibold text-ink' : 'text-body text-ink-muted',
                 )}
               >
@@ -450,7 +450,7 @@ function SetRow({
 
       {open && (
         <div className="unfold pb-2 pl-2 pr-1 pt-1">
-          {!sides ? (
+          {!sides && !set.right ? (
             <div className="grid grid-cols-2 gap-2">{fields('izq', '', `la serie ${n}`)}</div>
           ) : (
             <div className="grid grid-cols-1 gap-2">

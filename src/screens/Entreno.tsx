@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Clock } from '../components/Clock';
 import { ExerciseCard } from '../components/ExerciseCard';
@@ -93,6 +93,13 @@ export function Entreno({
   const target = picked && pickedSet && !pickedSet.done ? picked : currentSet(active);
   const open = pickedSet ? picked : target;
   const last = lastDone(active);
+  // Al cambiar de modo o deshacer una serie, el reloj entre lados
+  // solo tiene sentido mientras quede un lado pendiente.
+  useEffect(() => {
+    if (timer.kind === 'brazos' && !active.exercises.some((ex) => ex.sets.some((set) => set.sideDone))) {
+      clearTimer();
+    }
+  }, [active, timer.kind]);
   const waiting = timer.pending?.kind === 'series' ? timer.pending.sec : null;
 
   const rows = useRef(new Map<string, HTMLElement>());
@@ -143,18 +150,22 @@ export function Entreno({
       const set = ex?.sets[setIdx];
       if (!ex || !set) return;
 
-      if (!canMark(exIdx, setIdx)) {
+      const oneByOne = bySides(ex) && !!ex.sideRest;
+      const chosen = side ?? pendingSide(set);
+      const preview = fillFrom(set, suggestionFor(ex, setIdx, references.get(ex.exerciseId) ?? null), bySides(ex));
+      const reps = chosen === 'izq' ? preview.reps : preview.right?.reps;
+      if (!canMark(exIdx, setIdx) || (oneByOne && !reps)) {
         /* Ni la has escrito ni hay de dónde copiarla. Se abre y se deja el
            cursor en las repeticiones, que es lo que falta. */
         haptic([14, 60, 14]);
         flushSync(() => setPicked(slot));
-        rows.current.get(keyOf(exIdx, setIdx))?.querySelector<HTMLInputElement>('input[aria-label^="Repeticiones"]')?.focus();
+        const fields = rows.current.get(keyOf(exIdx, setIdx))?.querySelectorAll<HTMLInputElement>('input[aria-label^="Repeticiones"]');
+        fields?.[oneByOne && chosen === 'der' ? 1 : 0]?.focus();
         return;
       }
 
-      const oneByOne = bySides(ex) && !!ex.sideRest;
       if (oneByOne && !set.sideDone) {
-        markSide(exIdx, setIdx, side ?? 'izq', takeRest('series'));
+        markSide(exIdx, setIdx, chosen, takeRest('series'));
         haptic(14);
         startRest(slot, 'brazos');
         setPicked(slot);
@@ -172,14 +183,15 @@ export function Entreno({
       } else haptic(14);
       goOn(slot);
     },
-    [bring, goOn],
+    [bring, goOn, references],
   );
 
   const markAll = useCallback(
     (exIdx: number) => {
       const before = getStore().active?.exercises[exIdx];
       if (!before) return;
-      const n = markRemaining(exIdx, takeRest('series'));
+      const canFill = before.sets.some((set, i) => !set.done && canMark(exIdx, i));
+      const n = canFill ? markRemaining(exIdx, takeRest('series')) : 0;
       if (!n) {
         haptic([14, 60, 14]);
         toast('No hay marcas de otras veces con las que rellenarlas');
@@ -378,9 +390,10 @@ function FinishSheet({
   const [note, setNote] = useState('');
   const { done, total } = progressOf(session);
   const rest = averageRest(session);
-  const left = total - done;
+  const partial = session.exercises.flatMap((ex) => ex.sets).filter((set) => set.sideDone).length;
+  const left = total - done - partial;
 
-  if (done === 0) {
+  if (done === 0 && !partial) {
     return (
       <Sheet
         open={open}
@@ -415,10 +428,15 @@ function FinishSheet({
     >
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Duración" value={duration(((session.end ?? Date.now()) - session.start) / 1000)} />
-        <Stat label="Series" value={done} unit={`de ${total}`} />
+        <Stat label="Series" value={done + partial} unit={`de ${total}`} />
         <Stat label="Descanso" value={rest == null ? 'Sin medir' : clock(rest)} />
       </div>
 
+      {partial > 0 && (
+        <p className="mt-4 text-caption text-ink-muted">
+          {partial === 1 ? 'En una serie solo has marcado un lado.' : `En ${partial} series solo has marcado un lado.`} Se guardará solo lo que has hecho.
+        </p>
+      )}
       {left > 0 && (
         <p className="mt-4 text-caption text-ink-muted">
           {left === 1 ? 'Queda una serie sin marcar y no se guarda.' : `Quedan ${left} series sin marcar y no se guardan.`} El

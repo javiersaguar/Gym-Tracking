@@ -275,6 +275,16 @@ describe('un brazo y luego el otro', () => {
     expect(sets('gironda-uni')[0]).toMatchObject({ done: true, sideRestSec: 35, sideDone: null });
   });
 
+  it('cambiar el modo de registro conserva el lado anotado y las series completas', () => {
+    const i = ready();
+    app.setSideRest(i, true);
+    app.markSet(i, 0, null);
+    app.markSide(i, 1, 'der', 125);
+    app.setPerSide(i, false);
+    expect(sets('gironda-uni')[0]?.right).toEqual({ weight: 22, reps: 9 });
+    expect(sets('gironda-uni')[1]).toMatchObject({ done: true, weight: 0, reps: 0, right: { weight: 25, reps: 9 } });
+  });
+
   it('se acuerda de la opción para la próxima vez', () => {
     const i = ready();
     app.setSideRest(i, true);
