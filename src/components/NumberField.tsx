@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { haptic } from '../lib/hooks';
-import { cx } from './ui';
+import { Icon } from './icons';
 
 /**
  * Entrada numérica con pulsadores.
  *
  * En un gimnasio se teclea con una mano, con el pulgar sudado y sin gafas. De
- * ahí las tres decisiones de este componente:
+ * ahí las decisiones de este componente:
  *
  *  1. Los pulsadores son la vía rápida y el número también es un campo: si
  *     hay que meter 47,5 de golpe, se toca la cifra y se escribe.
@@ -15,59 +16,76 @@ import { cx } from './ui';
  *  3. Mientras se escribe manda el texto, no el número. Si el estado se
  *     impusiera en cada tecla, borrar el «4» de «40» reescribiría un «0» y
  *     sería imposible escribir «5».
+ *  4. Vacío enseña lo que se va a apuntar si no tocas nada, y los pulsadores
+ *     parten de ahí: subir 2,5 kg respecto al ciclo anterior es un toque.
  */
 export function NumberField({
   value,
+  ghost,
   onChange,
   step = 1,
   min = 0,
   max = 999,
   decimals = 1,
+  label,
   noun,
   context,
-  placeholder,
-  tone = 'default',
-  size = 'md',
+  tight,
 }: {
   value: number;
+  /** Lo que se propone mientras está vacío. */
+  ghost?: number | null;
   onChange: (v: number) => void;
   step?: number;
   min?: number;
   max?: number;
   decimals?: number;
+  /** Lo que se lee encima de la cifra: «Kilos», «Der., reps». */
+  label: string;
   /** El nombre del dato en minúscula: «peso», «repeticiones». */
   noun: string;
   /** A qué pertenece: «la serie 1». Sin él, doce botones «Añadir peso» son
    *  indistinguibles para un lector de pantalla. */
   context: string;
-  placeholder?: string;
-  tone?: 'default' | 'accent';
-  size?: 'md' | 'lg';
+  /** Pulsadores más estrechos, para cuando comparten fila con otro campo. */
+  tight?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const hold = useRef<{ timeout?: ReturnType<typeof setTimeout>; interval?: ReturnType<typeof setInterval> }>({});
+  const repeated = useRef(false);
 
   /* La repetición al mantener pulsado corre fuera del ciclo de render, así que
      necesita el valor vivo: con el de la clausura sumaría siempre sobre el
      mismo número y el peso se quedaría clavado en el segundo paso. */
   const latest = useRef(value);
-  latest.current = value;
+  latest.current = value > 0 ? value : (ghost ?? 0);
 
   const clamp = (n: number) => Math.min(max, Math.max(min, Number(n.toFixed(decimals))));
+  const written = (n: number) => String(Number(n.toFixed(decimals))).replace('.', ',');
 
   const bump = (dir: 1 | -1) => {
     haptic(8);
-    onChange(clamp(latest.current + dir * step));
+    const next = clamp(latest.current + dir * step);
+    latest.current = next;
+    onChange(next);
   };
 
-  /* Mantener pulsado: 380 ms de espera para no dispararlo en un toque normal,
-     luego repetición que acelera a los 12 pasos. */
+  const stopHold = () => {
+    if (hold.current.timeout) clearTimeout(hold.current.timeout);
+    if (hold.current.interval) clearInterval(hold.current.interval);
+    hold.current = {};
+  };
+
+  /* 380 ms de espera para no dispararlo en un toque normal, y luego una
+     repetición que acelera a los doce pasos. */
   const startHold = (dir: 1 | -1) => {
     stopHold();
+    repeated.current = false;
     hold.current.timeout = setTimeout(() => {
       let ticks = 0;
       const fire = () => {
         ticks += 1;
+        repeated.current = true;
         bump(dir);
         if (ticks === 12 && hold.current.interval) {
           clearInterval(hold.current.interval);
@@ -76,12 +94,6 @@ export function NumberField({
       };
       hold.current.interval = setInterval(fire, 110);
     }, 380);
-  };
-
-  const stopHold = () => {
-    if (hold.current.timeout) clearTimeout(hold.current.timeout);
-    if (hold.current.interval) clearInterval(hold.current.interval);
-    hold.current = {};
   };
 
   useEffect(() => stopHold, []);
@@ -93,118 +105,73 @@ export function NumberField({
     onChange(clamp(n));
   };
 
-  const shown = draft ?? (value > 0 ? String(Number(value.toFixed(decimals))).replace('.', ',') : '');
-  /* 36 px de ancho por pulsador: es lo máximo que cabe si en una fila de
-     teléfono tienen que entrar dos campos, el número y el botón de marcar.
-     La altura sí se mantiene en 48 para que el objetivo táctil sea real. */
-  const btn = size === 'lg' ? 'h-14 w-14' : 'h-12 w-9';
-
-  return (
-    <div
-      className={cx(
-        'flex items-stretch overflow-hidden rounded-lg border bg-paper transition-colors duration-press',
-        tone === 'accent' ? 'border-accent/40 bg-accent-wash/50' : 'border-line',
-      )}
-    >
-      <Stepper
-        label={`Quitar ${noun} a ${context}`}
-        className={btn}
-        onDown={() => {
-          bump(-1);
-          startHold(-1);
-        }}
-        onUp={stopHold}
-      >
-        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="2" fill="none">
-          <path d="M4.8 10h10.4" strokeLinecap="round" />
-        </svg>
-      </Stepper>
-
-      <label className="flex min-w-0 flex-1 items-center justify-center border-x border-line">
-        <span className="sr-only">{`${noun[0]?.toUpperCase()}${noun.slice(1)} de ${context}`}</span>
-        <input
-          inputMode="decimal"
-          enterKeyHint="done"
-          value={shown}
-          placeholder={placeholder ?? '0'}
-          onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ''))}
-          onFocus={(e) => {
-            setDraft(shown);
-            /* Seleccionar todo al enfocar: lo normal es sustituir el peso
-               entero, no editar un dígito. */
-            requestAnimationFrame(() => e.target.select());
-          }}
-          onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              bump(1);
-            }
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              bump(-1);
-            }
-          }}
-          className={cx(
-            'tnum w-full bg-transparent text-center font-medium text-ink outline-none',
-            'placeholder:font-normal placeholder:text-ink-faint/70',
-            size === 'lg' ? 'py-3 text-figure-lg' : 'py-2 text-figure',
-          )}
-        />
-      </label>
-
-      <Stepper
-        label={`Añadir ${noun} a ${context}`}
-        className={btn}
-        onDown={() => {
-          bump(1);
-          startHold(1);
-        }}
-        onUp={stopHold}
-      >
-        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="2" fill="none">
-          <path d="M10 4.8v10.4M4.8 10h10.4" strokeLinecap="round" />
-        </svg>
-      </Stepper>
-    </div>
-  );
-}
-
-function Stepper({
-  label,
-  className,
-  onDown,
-  onUp,
-  children,
-}: {
-  label: string;
-  className?: string;
-  onDown: () => void;
-  onUp: () => void;
-  children: React.ReactNode;
-}) {
-  return (
+  const shown = draft ?? (value > 0 ? written(value) : '');
+  const pusher = (dir: 1 | -1, verb: string, icon: ReactNode) => (
     <button
       type="button"
-      aria-label={label}
+      tabIndex={-1}
+      aria-label={`${verb} ${noun} a ${context}`}
       onPointerDown={(e) => {
-        /* Con captura, mantener pulsado sigue contando aunque el dedo se
-           salga del botón — que es lo que pasa siempre al pulsar rápido. */
+        if (e.button !== 0) return;
+        /* Con captura, mantener pulsado sigue contando aunque el dedo se salga
+           del botón, que es lo que pasa siempre al pulsar deprisa. */
         e.currentTarget.setPointerCapture(e.pointerId);
-        onDown();
+        startHold(dir);
       }}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-      onLostPointerCapture={onUp}
+      onPointerUp={() => {
+        /* El número cambia al levantar el dedo. Si cambiara al apoyarlo, cada
+           vez que empiezas a desplazarte desde aquí se movería el peso solo:
+           en ese caso el navegador cancela el gesto y no llega nada. */
+        if (hold.current.timeout && !repeated.current) bump(dir);
+        stopHold();
+      }}
+      onPointerCancel={stopHold}
+      onLostPointerCapture={stopHold}
       onContextMenu={(e) => e.preventDefault()}
       className={cx(
-        'grid shrink-0 place-items-center text-ink-faint transition-colors duration-press',
-        'hover:bg-sunken hover:text-ink active:bg-line-soft active:text-ink',
-        className,
+        'grid shrink-0 place-items-center pt-3 text-ink-muted transition-colors duration-press active:bg-line',
+        tight ? 'w-9' : 'w-11',
       )}
     >
-      {children}
+      {icon}
     </button>
+  );
+
+  return (
+    <div className="relative flex h-[3.75rem] min-w-0 items-stretch overflow-hidden rounded-lg bg-sunken focus-within:ring-2 focus-within:ring-accent">
+      <span aria-hidden className="pointer-events-none absolute inset-x-1 top-[7px] truncate text-center text-micro text-ink-muted">
+        {label}
+      </span>
+      {pusher(-1, 'Quitar', <Icon name="menos" className="h-3.5 w-3.5" />)}
+      <input
+        inputMode="decimal"
+        enterKeyHint="done"
+        autoComplete="off"
+        aria-label={`${noun[0]?.toUpperCase()}${noun.slice(1)} de ${context}`}
+        value={shown}
+        placeholder={ghost ? written(ghost) : '0'}
+        onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ''))}
+        onFocus={(e) => {
+          setDraft(shown);
+          /* Lo normal es sustituir el número entero, no editar un dígito. */
+          requestAnimationFrame(() => e.target.select());
+        }}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            setDraft(null);
+            bump(e.key === 'ArrowUp' ? 1 : -1);
+          }
+        }}
+        className={cx(
+          'tnum w-0 min-w-0 flex-1 bg-transparent pt-4 text-center font-semibold text-ink outline-none',
+          'placeholder:font-medium placeholder:text-ink-faint',
+          shown.length > 4 || (!shown && ghost && written(ghost).length > 4) ? 'text-title' : 'text-figure',
+        )}
+      />
+      {pusher(1, 'Añadir', <Icon name="mas" className="h-3.5 w-3.5" />)}
+    </div>
   );
 }

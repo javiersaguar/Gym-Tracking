@@ -1,5 +1,5 @@
-import { defaultRoutine, seedReferences } from './routine';
-import { DEFAULT_SETTINGS, enterDemo, exitDemo } from './storage';
+import { defaultRoutine, defaultRoutines, MAIN_ROUTINE, seedReferences, villageRoutine } from './routine';
+import { DEFAULT_SETTINGS, enterDemo, exitDemo, getStore } from './storage';
 import type { LoggedExercise, LoggedSet, Session, Store } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -7,7 +7,7 @@ import type { LoggedExercise, LoggedSet, Session, Store } from './types';
  *
  * Una app de seguimiento vacía no se puede juzgar: el mapa de calor sale gris,
  * las gráficas no tienen línea y la tabla de récords está en blanco. Esto
- * genera un histórico completo —catorce semanas del ciclo de diez días— para
+ * genera un histórico completo —catorce semanas del ciclo, con una de ellas en el pueblo— para
  * poder verla llena antes de tener datos propios.
  *
  * No es ruido aleatorio. Está construido para que se vea lo que la app sabe
@@ -59,20 +59,28 @@ const START: Record<string, { w: number; reps: number; gain: number; step: numbe
   'hombro-posterior': { w: 12, reps: 13, gain: 0.3, step: 1, rest: 80 },
   'predicador-maquina': { w: 41, reps: 7, gain: 0.18, step: 2, rest: 110 },
   'curl-bayesian': { w: 12, reps: 10, gain: 0.3, step: 1, rest: 90 },
+  'curl-barra-z': { w: 25, reps: 8, gain: 0.2, step: 2.5, rest: 110 },
   'press-inclinado': { w: 30, reps: 6, gain: 0.16, step: 2.5, rest: 190 },
+  'press-inclinado-smith': { w: 40, reps: 6, gain: 0.18, step: 2.5, rest: 190 },
   'press-plano-maquina': { w: 30, reps: 8, gain: 0.2, step: 2.5, rest: 170 },
   'press-plano-smith': { w: 40, reps: 7, gain: 0.18, step: 2.5, rest: 190 },
   'press-inclinado-maquina': { w: 35, reps: 8, gain: 0.2, step: 2.5, rest: 170 },
   'laterales-polea': { w: 8, reps: 14, gain: 0.34, step: 1, rest: 75 },
+  'laterales-maquina': { w: 25, reps: 13, gain: 0.26, step: 2.5, rest: 80 },
   'cruces-polea-inclinado': { w: 10, reps: 12, gain: 0.3, step: 1, rest: 85 },
+  'cruces-polea-banco': { w: 11, reps: 12, gain: 0.28, step: 1, rest: 85 },
   'contractora': { w: 35, reps: 11, gain: 0.24, step: 2.5, rest: 90 },
   'extension-triceps': { w: 25, reps: 11, gain: 0.28, step: 1, rest: 90 },
   'triceps-nuca': { w: 20, reps: 11, gain: 0.28, step: 1, rest: 95 },
   aductor: { w: 45, reps: 13, gain: 0.22, step: 5, rest: 80 },
   'gemelo-pie': { w: 60, reps: 14, gain: 0.26, step: 5, rest: 65 },
+  'gemelo-maquina': { w: 55, reps: 14, gain: 0.24, step: 5, rest: 65 },
+  rumano: { w: 60, reps: 9, gain: 0.24, step: 2.5, rest: 150 },
   'rumano-maquina': { w: 50, reps: 10, gain: 0.24, step: 2.5, rest: 140 },
   'hip-thrust-maquina': { w: 70, reps: 11, gain: 0.28, step: 5, rest: 150 },
   prensa: { w: 150, reps: 9, gain: 0.3, step: 10, rest: 210 },
+  jaca: { w: 60, reps: 8, gain: 0.3, step: 5, rest: 200 },
+  'curl-femoral': { w: 35, reps: 11, gain: 0.24, step: 2.5, rest: 105 },
   'femoral-sentado': { w: 45, reps: 11, gain: 0.24, step: 2.5, rest: 110 },
   'extension-cuadriceps': { w: 50, reps: 12, gain: 0.26, step: 2.5, rest: 100 },
   'abs-maquina': { w: 30, reps: 14, gain: 0.24, step: 2.5, rest: 70 },
@@ -88,6 +96,9 @@ const WEEKS = 14;
 const DELOAD = 8;
 /** Semanas con el gimnasio a tope: los descansos se disparan. */
 const CROWDED = [10, 11];
+/** Semana en el pueblo: otra rutina y otras máquinas, y al volver el ciclo de
+ *  siempre sigue por donde iba. */
+const VILLAGE = 5;
 
 /**
  * Progresión de 0 a 1 a lo largo del periodo, con la curva aplanándose.
@@ -100,8 +111,9 @@ function round(value: number, step: number): number {
 }
 
 export function demoSessions(now: number): Session[] {
-  const routine = defaultRoutine();
-  const days = routine.days;
+  const home = defaultRoutine();
+  const village = villageRoutine();
+  const turn = { home: 0, village: 0 };
   const random = rng(20260828);
   const sessions: Session[] = [];
 
@@ -109,7 +121,10 @@ export function demoSessions(now: number): Session[] {
   let id = 0;
 
   for (let d = totalDays; d >= 1; d--) {
-    const day = days[(totalDays - d) % days.length];
+    const away = Math.floor((totalDays - d) / 7) + 1 === VILLAGE;
+    const routine = away ? village : home;
+    const at = away ? turn.village++ : turn.home++;
+    const day = routine.days[at % routine.days.length];
     if (!day || day.rest) continue;
 
     /* Alguna sesión se cae: la vida pasa, y una racha perfecta de catorce
@@ -171,6 +186,7 @@ export function demoSessions(now: number): Session[] {
     const minutes = exercises.reduce((n, ex) => n + ex.sets.length * 3.2, 12);
     sessions.push({
       id: `demo-${d}`,
+      routineId: routine.id,
       dayId: day.id,
       dayIndex: day.index,
       dayName: day.name,
@@ -212,9 +228,16 @@ function flag(on: boolean): void {
   }
 }
 
+/** El ejemplo con los ajustes de quien lo mira: el aspecto y el salto de peso
+ *  son suyos, y cambiar de tema al entrar parecería un fallo. */
+function dressed(): Store {
+  const demo = demoStore();
+  return { ...demo, settings: { ...getStore().settings, lastBackupCount: demo.sessions.length } };
+}
+
 export function startDemo(): void {
   flag(true);
-  enterDemo(() => demoStore());
+  enterDemo(dressed);
 }
 
 export function stopDemo(): void {
@@ -225,7 +248,7 @@ export function stopDemo(): void {
 /** Vuelve a poner el ejemplo tras una recarga, si estaba puesto. */
 export function restoreDemo(): void {
   try {
-    if (sessionStorage.getItem(FLAG) === '1') enterDemo(() => demoStore());
+    if (sessionStorage.getItem(FLAG) === '1') enterDemo(dressed);
   } catch {
     /* sin sessionStorage no hay nada que restaurar */
   }
@@ -235,10 +258,12 @@ export function restoreDemo(): void {
 export function demoStore(now = Date.now()): Store {
   const sessions = demoSessions(now);
   return {
-    version: 2,
-    routine: defaultRoutine(),
+    version: 3,
+    routines: defaultRoutines(),
+    routineId: MAIN_ROUTINE,
     sessions,
     active: null,
+    prefs: {},
     seedRefs: seedReferences(),
     /* Sin aviso de copia de seguridad: en un ejemplo sería ruido, y además
        no hay nada que copiar. */

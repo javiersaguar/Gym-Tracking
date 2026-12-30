@@ -69,8 +69,18 @@ const CATALOG = {
     muscles: [['biceps', 1]],
     reps: [8, 12],
   },
+  'curl-barra-z': {
+    name: 'Curl con barra Z',
+    muscles: [['biceps', 1]],
+    reps: [6, 10],
+  },
   'press-inclinado': {
     name: 'Press inclinado',
+    muscles: [['pecho', 0.7], ['hombro', 0.15], ['triceps', 0.15]],
+    reps: [5, 8],
+  },
+  'press-inclinado-smith': {
+    name: 'Press inclinado en multipower',
     muscles: [['pecho', 0.7], ['hombro', 0.15], ['triceps', 0.15]],
     reps: [5, 8],
   },
@@ -95,8 +105,18 @@ const CATALOG = {
     reps: [10, 15],
     notes: 'El peso es por lado.',
   },
+  'laterales-maquina': {
+    name: 'Elevaciones laterales en máquina',
+    muscles: [['hombro', 1]],
+    reps: [10, 15],
+  },
   'cruces-polea-inclinado': {
     name: 'Cruces de poleas inclinado',
+    muscles: [['pecho', 0.9], ['hombro', 0.1]],
+    reps: [10, 14],
+  },
+  'cruces-polea-banco': {
+    name: 'Cruces de poleas con banco',
     muscles: [['pecho', 0.9], ['hombro', 0.1]],
     reps: [10, 14],
   },
@@ -127,6 +147,18 @@ const CATALOG = {
     muscles: [['gemelo', 1]],
     reps: [10, 15],
   },
+  'gemelo-maquina': {
+    name: 'Gemelo en máquina',
+    muscles: [['gemelo', 1]],
+    reps: [10, 15],
+  },
+  rumano: {
+    name: 'Peso muerto rumano',
+    /* Con peso libre la espalda baja sujeta todo el recorrido; en la máquina,
+       el apoyo se lo quita. */
+    muscles: [['femoral', 0.5], ['gluteo', 0.4], ['espalda', 0.1]],
+    reps: [6, 10],
+  },
   'rumano-maquina': {
     name: 'Peso muerto rumano en máquina',
     muscles: [['femoral', 0.55], ['gluteo', 0.45]],
@@ -143,8 +175,18 @@ const CATALOG = {
     muscles: [['cuadriceps', 0.65], ['gluteo', 0.25], ['femoral', 0.1]],
     reps: [6, 10],
   },
+  jaca: {
+    name: 'Sentadilla jaca',
+    muscles: [['cuadriceps', 0.75], ['gluteo', 0.25]],
+    reps: [6, 10],
+  },
   'femoral-sentado': {
     name: 'Femoral sentado',
+    muscles: [['femoral', 1]],
+    reps: [8, 12],
+  },
+  'curl-femoral': {
+    name: 'Curl femoral',
     muscles: [['femoral', 1]],
     reps: [8, 12],
   },
@@ -192,33 +234,51 @@ export function makeExercise(id: CatalogId | string, plannedSets: number): Exerc
   };
 }
 
-function day(
-  index: number,
-  name: string,
-  short: string,
-  entries: [CatalogId, number][],
-): Day {
+/** Ejercicio, series y, si aquí se le llama de otra forma, el nombre. */
+type Entry = [CatalogId, number, string?];
+
+function day(id: string, name: string, short: string, entries: Entry[]): Day {
   return {
-    id: `d${index}`,
-    index,
+    id,
+    index: 0,
     name,
     short,
     rest: false,
-    exercises: entries.map(([id, sets]) => makeExercise(id, sets)),
+    exercises: entries.map(([exercise, sets, called]) => ({ ...makeExercise(exercise, sets), ...(called ? { name: called } : {}) })),
   };
 }
 
-function restDay(index: number): Day {
-  return { id: `d${index}`, index, name: 'Descanso', short: 'Off', rest: true, exercises: [] };
+export function restDay(id: string): Day {
+  return { id, index: 0, name: 'Descanso', short: 'Off', rest: true, exercises: [] };
 }
 
-/** El ciclo de 10 días, tal cual está escrito en la hoja. */
-export function defaultRoutine(): Routine {
+/** Numera los días por su posición. El `id` no cambia nunca: es lo que une
+ *  cada entreno guardado con su día aunque el ciclo crezca o se reordene. */
+export function reindex(days: Day[]): Day[] {
+  return days.map((d, i) => (d.index === i + 1 ? d : { ...d, index: i + 1 }));
+}
+
+const AUTO_NAME = /^Ciclo de \d+ días$/;
+
+/** Cambia los días de una rutina y, si el nombre los cuenta, lo pone al día. */
+export function withDays(routine: Routine, days: Day[]): Routine {
   return {
-    id: 'ciclo-10',
-    name: 'Ciclo de 10 días',
-    days: [
-      day(1, 'Espalda y bíceps', 'Tirón', [
+    ...routine,
+    days: reindex(days),
+    name: AUTO_NAME.test(routine.name) ? `Ciclo de ${days.length} días` : routine.name,
+  };
+}
+
+export const MAIN_ROUTINE = 'principal';
+export const VILLAGE_ROUTINE = 'pueblo';
+
+/** El ciclo de siempre: once días, con un descanso también entre el 2 y la
+ *  pierna, y el primer press de cada día de pecho en multipower. */
+export function defaultRoutine(): Routine {
+  return withDays(
+    { id: MAIN_ROUTINE, name: 'Ciclo de 11 días', place: 'Gimnasio', days: [] },
+    [
+      day('d1', 'Espalda y bíceps', 'Tirón', [
         ['remo-t', 2],
         ['jalon-cerrado', 2],
         ['gironda-uni', 2],
@@ -226,14 +286,15 @@ export function defaultRoutine(): Routine {
         ['predicador-maquina', 2],
         ['curl-bayesian', 2],
       ]),
-      day(2, 'Pecho, hombro y tríceps', 'Empuje', [
-        ['press-inclinado', 3],
+      day('d2', 'Pecho, hombro y tríceps', 'Empuje', [
+        ['press-inclinado-smith', 3],
         ['press-plano-maquina', 2],
         ['laterales-polea', 3],
         ['cruces-polea-inclinado', 3],
         ['extension-triceps', 2],
       ]),
-      day(3, 'Pierna completa', 'Pierna', [
+      restDay('d2b'),
+      day('d3', 'Pierna completa', 'Pierna', [
         ['aductor', 2],
         ['gemelo-pie', 3],
         ['rumano-maquina', 2],
@@ -242,8 +303,8 @@ export function defaultRoutine(): Routine {
         ['extension-cuadriceps', 2],
         ['abs-maquina', 2],
       ]),
-      restDay(4),
-      day(5, 'Espalda, bíceps y posterior', 'Tirón', [
+      restDay('d4'),
+      day('d5', 'Espalda, bíceps y posterior', 'Tirón', [
         ['remo-t-densidad', 3],
         ['jalon-pecho', 2],
         ['gironda-uni', 2],
@@ -252,15 +313,15 @@ export function defaultRoutine(): Routine {
         ['predicador-maquina', 2],
         ['curl-bayesian', 2],
       ]),
-      day(6, 'Pecho, hombro y tríceps', 'Empuje', [
+      day('d6', 'Pecho, hombro y tríceps', 'Empuje', [
         ['press-plano-smith', 3],
         ['press-inclinado-maquina', 2],
         ['laterales-polea', 3],
         ['contractora', 3],
         ['extension-triceps', 2],
       ]),
-      restDay(7),
-      day(8, 'Pierna completa', 'Pierna', [
+      restDay('d7'),
+      day('d8', 'Pierna completa', 'Pierna', [
         ['aductor', 3],
         ['gemelo-pie', 2],
         ['prensa', 2],
@@ -269,16 +330,107 @@ export function defaultRoutine(): Routine {
         ['femoral-sentado', 2],
         ['abs-maquina', 2],
       ]),
-      day(9, 'Brazo y hombro', 'Brazo', [
+      day('d9', 'Brazo y hombro', 'Brazo', [
         ['laterales-polea', 3],
         ['curl-bayesian', 3],
         ['extension-triceps', 2],
         ['hombro-posterior', 2],
         ['predicador-maquina', 2],
       ]),
-      restDay(10),
+      restDay('d10'),
     ],
+  );
+}
+
+/**
+ * La rutina del pueblo: cuatro días, con las máquinas que hay allí.
+ *
+ * Lleva identificadores de día propios para que «el ciclo anterior» sea
+ * siempre el del mismo sitio: el jalón de aquí no se rellena con los kilos del
+ * jalón de allí, que es otra máquina.
+ */
+export function villageRoutine(): Routine {
+  return withDays({ id: VILLAGE_ROUTINE, name: 'Pueblo', place: 'Pueblo', days: [] }, [
+    day('p1', 'Espalda', 'Tirón', [
+      ['remo-t', 3],
+      ['jalon-pecho', 2],
+      ['gironda-uni', 2],
+      ['pull-over', 2],
+      ['curl-barra-z', 3],
+    ]),
+    day('p2', 'Pecho', 'Empuje', [
+      ['press-inclinado-smith', 3],
+      ['press-plano-maquina', 2],
+      ['laterales-maquina', 3],
+      ['cruces-polea-banco', 3],
+      ['extension-triceps', 2, 'Extensión de tríceps unilateral'],
+      ['triceps-nuca', 2],
+    ]),
+    day('p3', 'Brazo', 'Brazo', [
+      ['laterales-maquina', 3],
+      ['curl-barra-z', 2],
+      ['extension-triceps', 2, 'Extensión de tríceps unilateral'],
+      ['hombro-posterior', 2],
+      ['curl-bayesian', 3],
+      ['triceps-nuca', 2],
+    ]),
+    day('p4', 'Pierna', 'Pierna', [
+      ['jaca', 3],
+      ['aductor', 2],
+      ['gemelo-maquina', 3],
+      ['extension-cuadriceps', 2],
+      ['curl-femoral', 2],
+      ['rumano', 2],
+    ]),
+  ]);
+}
+
+/** Las rutinas que trae la app, en el orden en que se enseñan. */
+export function defaultRoutines(): Routine[] {
+  return [defaultRoutine(), villageRoutine()];
+}
+
+/** La rutina en uso. Nunca falla: si el id no existe, vale la primera. */
+export function activeRoutine(store: { routines: Routine[]; routineId: string }): Routine {
+  return store.routines.find((r) => r.id === store.routineId) ?? (store.routines[0] as Routine);
+}
+
+/* ── Poner al día la rutina que ya estaba guardada ───────────────────────── */
+
+const TO_SMITH: Record<string, CatalogId> = {
+  'press-inclinado': 'press-inclinado-smith',
+  'press-inclinado-maquina': 'press-inclinado-smith',
+  'press-plano-maquina': 'press-plano-smith',
+};
+const IS_PRESS = new Set([...Object.keys(TO_SMITH), 'press-inclinado-smith', 'press-plano-smith']);
+
+/** El primer press del día, a multipower. Respeta las series que tuviera y no
+ *  toca el resto: un día sin press se queda igual. */
+function firstPressToSmith(d: Day): Day {
+  const at = d.exercises.findIndex((e) => IS_PRESS.has(e.id));
+  const current = d.exercises[at];
+  const target = current && TO_SMITH[current.id];
+  if (!current || !target || d.exercises.some((e) => e.id === target)) return d;
+  return {
+    ...d,
+    exercises: d.exercises.map((e, i) => (i === at ? makeExercise(target, e.plannedSets) : e)),
   };
+}
+
+/**
+ * Los cambios de esta versión aplicados sobre la rutina guardada.
+ *
+ * Se parte de la que hay, no de la de fábrica, porque puede llevar series,
+ * orden o ejercicios cambiados a mano y nada de eso se puede perder.
+ */
+export function upgradeRoutine(stored: Routine): Routine {
+  const days = [...stored.days];
+  const push = days.findIndex((d) => d.id === 'd2');
+  const legs = days.findIndex((d) => d.id === 'd3');
+  const together = push >= 0 && legs === push + 1 && !days[push]?.rest && !days[legs]?.rest;
+  if (together && !days.some((d) => d.id === 'd2b')) days.splice(legs, 0, restDay('d2b'));
+
+  return withDays({ ...stored, id: MAIN_ROUTINE, place: stored.place ?? 'Gimnasio' }, days.map(firstPressToSmith));
 }
 
 /**

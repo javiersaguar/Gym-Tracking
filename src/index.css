@@ -1,23 +1,113 @@
-/* La serif editorial se autoaloja: una fuente de CDN se cae justo cuando más
-   falta hace, y el service worker precachea el build entero. Solo el subconjunto
-   latino —24 KB— porque no hay texto en otros alfabetos. */
+/* La serif de los títulos se autoaloja: una fuente de CDN se cae justo cuando
+   más falta hace. Solo el subconjunto latino, 24 KB. */
 @import '@fontsource/instrument-serif/latin-400.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    color-scheme: light;
-  }
+/* ── Colores ──────────────────────────────────────────────────────────────
+   Dos juegos, y en los dos el texto pequeño pasa de 4,5:1 sobre todas las
+   superficies en las que aparece. El oscuro no es el claro invertido: tiene
+   sus propios pasos, y en pantallas OLED gasta bastante menos. */
 
+:root {
+  color-scheme: light;
+
+  --canvas: 250 250 248;
+  --paper: 254 254 253;
+  --sunken: 242 242 239;
+  --line: 228 228 223;
+  --line-soft: 238 238 234;
+  --line-strong: 207 207 200;
+  --ink: 23 23 26;
+  --ink-soft: 58 58 60;
+  --ink-muted: 95 95 91;
+  --ink-faint: 110 110 104;
+  --accent: 43 90 192;
+  --accent-deep: 27 63 158;
+  --accent-wash: 235 241 252;
+  --good-wash: 234 243 233;
+  --good-ink: 47 98 52;
+  --warn-wash: 251 242 216;
+  --warn-ink: 138 91 0;
+  --bad-wash: 252 233 234;
+  --bad-ink: 159 47 45;
+  --viz-1: 157 182 230;
+  --viz-2: 113 150 220;
+  --viz-3: 74 120 210;
+  --viz-4: 43 90 192;
+  --viz-5: 27 63 158;
+  --scrim: 23 23 26;
+
+  --shadow-float: 0 1px 2px rgb(23 23 26 / 0.05), 0 14px 32px -14px rgb(23 23 26 / 0.2);
+  --shadow-thumb: 0 1px 2px rgb(23 23 26 / 0.08), 0 0 0 1px rgb(23 23 26 / 0.04);
+
+  /* Las curvas de serie del navegador no tienen pegada. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Alto de la barra que haya abajo: los avisos se colocan por encima. */
+  --bottom-bar: 4.5rem;
+}
+
+:root[data-theme='oscuro'] {
+  color-scheme: dark;
+
+  --canvas: 14 14 15;
+  --paper: 24 24 26;
+  --sunken: 34 34 37;
+  --line: 45 45 49;
+  --line-soft: 35 35 38;
+  --line-strong: 74 74 80;
+  --ink: 239 239 234;
+  --ink-soft: 214 214 209;
+  --ink-muted: 178 178 171;
+  --ink-faint: 150 150 143;
+  --accent: 140 173 244;
+  --accent-deep: 186 206 250;
+  --accent-wash: 26 37 64;
+  --good-wash: 23 39 26;
+  --good-ink: 143 203 148;
+  --warn-wash: 44 35 16;
+  --warn-ink: 227 182 90;
+  --bad-wash: 51 27 29;
+  --bad-ink: 242 147 143;
+  --viz-1: 52 80 140;
+  --viz-2: 76 116 196;
+  --viz-3: 107 148 236;
+  --viz-4: 154 184 246;
+  --viz-5: 206 220 252;
+  --scrim: 0 0 0;
+
+  --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.05), 0 18px 40px -14px rgb(0 0 0 / 0.8);
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: 150 150 144;
+    --line-soft: 170 170 164;
+    --ink-muted: 60 60 57;
+    --ink-faint: 70 70 66;
+  }
+  :root[data-theme='oscuro'] {
+    --line: 120 120 126;
+    --line-soft: 96 96 102;
+    --ink-muted: 214 214 208;
+    --ink-faint: 200 200 194;
+  }
+}
+
+@layer base {
   html {
     -webkit-tap-highlight-color: transparent;
-    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
     /* Se usa con una mano y con prisa: nada de zoom accidental al pulsar dos
-       veces en un stepper. */
+       veces en un botón. */
     touch-action: manipulation;
+    background: rgb(var(--canvas));
   }
 
   html,
@@ -27,24 +117,10 @@
   }
 
   body {
-    @apply bg-canvas text-ink font-sans antialiased;
-    /* `viewport-fit: cover` estira la página bajo la isla dinámica; el
-       contenido tiene que respetar las muescas laterales. */
+    @apply bg-canvas text-body text-ink font-sans antialiased;
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
     overscroll-behavior-y: none;
-  }
-
-  /* Grano finísimo sobre el hueso: quita el aspecto de plano vectorial sin
-     ensuciar el blanco. Fijo, para que no se mueva con el scroll. */
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    opacity: 0.024;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
   h1,
@@ -65,25 +141,29 @@
   /* Cifras siempre tabulares: una columna de kilos no puede bailar al pasar
      de 9 a 10. */
   .tnum,
+  table,
   input[inputmode='decimal'],
   input[inputmode='numeric'] {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Las flechitas del input numérico no sirven de nada en un móvil y roban
-     ancho al número. */
-  input[type='number']::-webkit-outer-spin-button,
-  input[type='number']::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-  }
-  input[type='number'] {
-    -moz-appearance: textfield;
-  }
-
   button {
     -webkit-user-select: none;
     user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Un solo foco para toda la app, y solo con teclado. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+
+  dialog {
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: transparent;
   }
 
   ::-webkit-scrollbar {
@@ -91,7 +171,7 @@
     height: 8px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #dedeD8;
+    background: rgb(var(--line-strong));
     border-radius: 99px;
   }
   ::-webkit-scrollbar-track {
@@ -100,54 +180,155 @@
 }
 
 @layer components {
-  /* Tarjeta: papel blanco sobre hueso, un borde de un píxel y nada más. La
-     jerarquía la da el contraste de superficie, no una sombra. */
   .card {
     @apply rounded-xl border border-line bg-paper;
   }
 
-  /* Barras flotantes: material translúcido con el contenido pasando por
-     debajo, no una franja opaca que se come la pantalla. */
-  .chrome {
-    background: rgba(250, 250, 248, 0.82);
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
+  /* Cabecera fija: opaca, y se funde con lo que pasa por debajo en vez de
+     cortarlo con una línea. Sin desenfoque, que obliga a la GPU a rehacer la
+     franja entera en cada fotograma mientras te desplazas. */
+  .bar {
+    @apply bg-canvas;
   }
-
-  /* El cronómetro se apoya sobre tarjetas llenas de cifras y tiene que poder
-     mirarse de reojo: ahí manda él, sin transparencia. */
-  .chrome-solid {
-    @apply bg-paper;
-  }
-
-  /* Realce interactivo: se pinta en pointer-down, nunca al soltar. */
-  .pressable {
-    @apply transition-transform duration-press ease-out;
-  }
-  .pressable:active {
-    transform: scale(0.98);
-  }
-
-  /* Etiqueta de sección: versalita ancha, el recurso tipográfico que ordena
-     una página sin dibujar ni una caja. */
-  .label {
-    @apply text-micro font-semibold uppercase tracking-label text-ink-faint;
-  }
-
-  /* Realce azul de lo que está activo: un filo de color a la izquierda en
-     vez de un fondo entero, que ensuciaría menos papel. */
-  .marked {
-    @apply relative;
-  }
-  .marked::before {
+  .bar::after {
     content: '';
     position: absolute;
-    left: -0.75rem;
-    top: 0.25rem;
-    bottom: 0.25rem;
-    width: 2px;
-    border-radius: 1px;
-    background: theme('colors.accent.DEFAULT');
+    inset: 100% 0 auto;
+    height: 14px;
+    pointer-events: none;
+    background: linear-gradient(rgb(var(--canvas)), rgb(var(--canvas) / 0));
+  }
+  /* El nombre de la pantalla ya está en grande debajo. Aquí aparece cuando el
+     grande se va hacia arriba. Lo mueve el propio desplazamiento, sin código:
+     quieto no gasta nada. Donde no se pueda, se ve siempre. */
+  @supports (animation-timeline: scroll()) {
+    .bar-title {
+      opacity: 0;
+      animation: bar-title linear both;
+      animation-timeline: scroll(root);
+      animation-range: 48px 88px;
+    }
+  }
+  .bar-bottom::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 18px;
+    pointer-events: none;
+    background: linear-gradient(rgb(var(--canvas) / 0), rgb(var(--canvas)));
+  }
+
+  /* La respuesta va al apoyar el dedo, no al levantarlo. */
+  .pressable {
+    transition:
+      transform 140ms var(--ease-out),
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      opacity 140ms ease;
+  }
+  .pressable:active {
+    transform: scale(0.97);
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-line bg-paper px-3.5 py-2.5 text-body text-ink;
+    transition: border-color 140ms ease;
+  }
+  .field::placeholder {
+    color: rgb(var(--ink-faint));
+  }
+  .field:focus {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: -1px;
+    border-color: transparent;
+  }
+
+  /* ── Hoja inferior ── */
+  .sheet-scrim {
+    background: rgb(var(--scrim) / 0.42);
+    opacity: 0;
+    transition: opacity 220ms ease;
+  }
+  .sheet-panel {
+    transform: translateY(100%);
+    transition: transform 240ms var(--ease-out);
+  }
+  [data-shown='true'] > .sheet-scrim {
+    opacity: 1;
+  }
+  [data-shown='true'] > .sheet-panel {
+    transform: none;
+    transition: transform 380ms var(--ease-sheet);
+  }
+  /* Al tirar hacia arriba la hoja cede un poco: esto tapa el hueco de abajo. */
+  .sheet-panel::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 40vh;
+    background: rgb(var(--paper));
+  }
+
+  /* ── Aparecer y desaparecer ── */
+  .pop {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    transition:
+      opacity 160ms ease,
+      transform 160ms var(--ease-out);
+  }
+  .pop[data-from='arriba'] {
+    transform: translateY(-14px);
+  }
+  .pop[data-shown='true'] {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 220ms ease,
+      transform 260ms var(--ease-out);
+  }
+
+  /* ── La barra del entreno ──
+     Sube al entrar, por delante de la de navegación que se va. El descanso
+     asoma por detrás de ella y se vuelve a esconder. */
+  .dock {
+    transform: translateY(110%);
+  }
+  .dock[data-shown='true'] {
+    transform: none;
+    transition: transform 280ms var(--ease-out);
+  }
+  .peek {
+    transform: translateY(calc(100% - 1.5rem));
+    transition: transform 170ms var(--ease-out);
+  }
+  .peek[data-shown='true'] {
+    transform: none;
+    transition-duration: 260ms;
+  }
+
+  /* ── Casilla de una serie ──
+     Se rellena de izquierda a derecha, y con un solo brazo hecho se queda a la
+     mitad, del lado que toca. */
+  .tick {
+    clip-path: inset(0 100% 0 0 round 10px);
+    transition: clip-path 140ms var(--ease-out);
+  }
+  .tick[data-on='izq'] {
+    clip-path: inset(0 50% 0 0 round 10px);
+  }
+  .tick[data-on='der'] {
+    clip-path: inset(0 0 0 50% round 10px);
+  }
+  .tick[data-on='si'] {
+    clip-path: inset(0 0 0 0 round 10px);
+    transition-duration: 240ms;
+  }
+
+  /* ── Pulgar de un interruptor o de unas pestañas ── */
+  .glide {
+    transition: transform 240ms var(--ease-in-out);
   }
 }
 
@@ -156,7 +337,7 @@
     padding-top: max(env(safe-area-inset-top), 0.5rem);
   }
   .safe-bottom {
-    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+    padding-bottom: max(env(safe-area-inset-bottom), 0.625rem);
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
@@ -164,32 +345,161 @@
   .no-scrollbar {
     scrollbar-width: none;
   }
-  /* Cascada de entrada: cada elemento entra 70 ms después del anterior. */
-  .stagger > * {
-    animation: enter 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-    animation-delay: calc(var(--i, 0) * 70ms);
+  /* Fuera de pantalla no se calcula ni se pinta. */
+  .lazy-paint {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
   }
 }
 
-/* Movimiento reducido: se conservan los cambios de opacidad, que ayudan a
-   entender qué ha cambiado, y se quitan los desplazamientos. */
+/* ── Entradas ──────────────────────────────────────────────────────────────
+   De una sola pasada. Son animaciones y no transiciones porque ocurren al
+   montar, cuando el hilo principal está ocupado, y así no pierden fotogramas. */
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--enter-x, 0), var(--enter-y, 8px), 0);
+  }
+}
+@keyframes bar-title {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes aside {
+  from {
+    transform: translateX(-2.75rem);
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes wash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+
+.enter {
+  animation: enter 240ms var(--ease-out) backwards;
+}
+.stagger > * {
+  animation: enter 420ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.swap {
+  --enter-y: 4px;
+  animation: enter 180ms var(--ease-out) backwards;
+}
+/* Lo que se abre dentro de una lista. Con el ritmo de `Glide`, para que se
+   descubra justo mientras lo de debajo se aparta. */
+.unfold {
+  animation: unfold 220ms var(--ease-out) backwards;
+}
+.aside {
+  animation: aside 220ms var(--ease-out) backwards;
+}
+.stamp {
+  animation: stamp 260ms var(--ease-out) backwards;
+}
+.reveal {
+  animation: reveal 620ms var(--ease-in-out) backwards;
+}
+.grow {
+  transform-origin: left;
+  animation: grow 480ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+.rise {
+  transform-origin: bottom;
+  animation: rise 420ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 18ms);
+}
+.wash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: rgb(var(--accent) / 0.14);
+  opacity: 0;
+  animation: wash 1100ms ease;
+}
+
+/* Movimiento reducido: se quedan los fundidos, que ayudan a entender qué ha
+   cambiado, y se van los desplazamientos. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .enter,
+  .stagger > *,
+  .swap,
+  .stamp,
+  .unfold {
+    --enter-x: 0;
+    --enter-y: 0;
+    animation-duration: 160ms;
+    animation-delay: 0ms;
+  }
+  .stamp,
+  .unfold {
+    animation-name: enter;
+  }
+  .reveal,
+  .grow,
+  .rise,
+  .aside {
+    animation: none;
+  }
+  .pressable:active {
+    transform: none;
+  }
+  .glide,
+  .tick,
+  .dock[data-shown='true'],
+  .peek,
+  .sheet-panel,
+  [data-shown='true'] > .sheet-panel {
+    transition: none;
+  }
+  .pop,
+  .pop[data-from] {
+    transform: none;
   }
 }
 
-/* Sin transparencias: se sustituye el cristal por superficie sólida antes de
-   que la legibilidad se venga abajo. */
-@media (prefers-reduced-transparency: reduce) {
-  .chrome {
-    background: #fafaf8;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
+/* ── Cambio de tema ── */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
 }

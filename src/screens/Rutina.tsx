@@ -1,11 +1,40 @@
-import { AnimatePresence, motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
-import { Button, Card, Pill, SectionTitle, Sheet, cx } from '../components/ui';
-import { addExerciseToDay, moveExerciseInDay, removeExerciseFromDay, setPlannedSets } from '../lib/actions';
-import { plural } from '../lib/format';
+import { DayStrip } from '../components/DayStrip';
+import { ExercisePicker } from '../components/ExercisePicker';
+import { ExerciseThumb } from '../components/ExerciseThumb';
+import { Glide } from '../components/Glide';
+import { RoutineSwitch } from '../components/RoutineSwitch';
+import { Sheet } from '../components/Sheet';
+import { Icon } from '../components/icons';
+import { ActionRow, Button, IconButton, PageTitle, SectionTitle, Stepper, TextButton } from '../components/ui';
+import {
+  addDay,
+  addExerciseToDay,
+  cycleState,
+  deleteRoutine,
+  duplicateRoutine,
+  moveDay,
+  moveExerciseInDay,
+  removeDay,
+  removeExerciseFromDay,
+  renameDay,
+  renameRoutine,
+  restoreRoutine,
+  setPlannedSets,
+  switchRoutine,
+  toggleRestDay,
+} from '../lib/actions';
+import { percent, plural } from '../lib/format';
 import { haptic } from '../lib/hooks';
-import { CATALOG_IDS, catalogName } from '../lib/routine';
-import { MUSCLE_LABEL, type Day, type Store } from '../lib/types';
+import { getStore } from '../lib/storage';
+import { toast } from '../lib/toast';
+import { MUSCLE_LABEL, type Store } from '../lib/types';
+
+/* Unos dos minutos y medio por serie, entre trabajo y descanso. El descanso no
+   se configura, lo decide el gimnasio: es una orientación y se dice «unos». */
+const SEC_PER_SET = 150;
+
+type Naming = { what: 'dia' | 'rutina' | 'copia'; id: string; value: string };
 
 export function Rutina({
   store,
@@ -16,319 +45,371 @@ export function Rutina({
   onStart: (dayId: string) => void;
   onNavigate: (to: string) => void;
 }) {
-  const days = store.routine.days;
-  const [dayId, setDayId] = useState<string>(days.find((d) => !d.rest)?.id ?? (days[0] as Day).id);
-  const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<number | null>(null);
+  const { routine, day: due } = useMemo(() => cycleState(store), [store]);
+  const { days } = routine;
+  const [picked, setPicked] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [sheet, setSheet] = useState<'ejercicio' | 'dia' | 'nuevo' | 'rutina' | null>(null);
+  const [naming, setNaming] = useState<Naming | null>(null);
 
-  const day = days.find((d) => d.id === dayId) ?? (days[0] as Day);
-  const totalSets = day.exercises.reduce((a, e) => a + e.plannedSets, 0);
+  const day = days.find((d) => d.id === picked) ?? due;
+  const at = days.indexOf(day);
+  const sets = day.exercises.reduce((a, e) => a + e.plannedSets, 0);
+  const close = () => setSheet(null);
 
-  /* Estimación grosera de duración: unos dos minutos y medio por serie entre
-     trabajo y descanso. No hay descanso configurado que consultar —lo decide
-     el gimnasio— así que esto es una orientación, no una promesa. */
-  const estimated = useMemo(() => totalSets * 150, [totalSets]);
+  /** Hace el cambio y deja deshacerlo, en vez de preguntar antes. */
+  const undoable = (text: string, run: () => void) => {
+    const index = store.routines.indexOf(routine);
+    haptic();
+    run();
+    toast(text, { label: 'Deshacer', run: () => restoreRoutine(routine, index, getStore().routineId !== routine.id) });
+  };
 
   return (
-    <div className="space-y-8 pb-8">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-display-lg">Rutina</h1>
-          <p className="mt-3 text-caption text-ink-muted">{store.routine.name} · se aplica al próximo entreno</p>
-        </div>
-        <button
-          onClick={() => onNavigate('/ajustes')}
-          aria-label="Ajustes"
-          className="pressable grid h-10 w-10 shrink-0 place-items-center rounded-md border border-line bg-paper text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
-        >
-          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <circle cx="10" cy="10" r="2.5" />
-            <path d="M10 2.8v1.7M10 15.5v1.7M17.2 10h-1.7M4.5 10H2.8M15.1 4.9l-1.2 1.2M6.1 13.9l-1.2 1.2M15.1 15.1l-1.2-1.2M6.1 6.1L4.9 4.9" strokeLinecap="round" />
-          </svg>
-        </button>
-      </header>
-
-      {/* Selector de día. Se ve el ciclo entero de un vistazo. */}
-      <div className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6">
-        {days.map((d) => (
-          <button
-            key={d.id}
-            onClick={() => {
-              haptic(8);
-              setDayId(d.id);
-            }}
-            className={cx(
-              'pressable flex shrink-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors duration-panel',
-              d.id === dayId ? 'border-accent/40 bg-accent-wash' : 'border-line bg-paper hover:border-line-strong',
-            )}
-          >
-            <span className={cx('tnum text-micro', d.id === dayId ? 'font-semibold text-accent-deep' : 'text-ink-faint')}>
-              {String(d.index).padStart(2, '0')}
-            </span>
-            <span className={cx('text-caption font-medium', d.rest ? 'text-ink-faint' : 'text-ink')}>{d.short}</span>
-          </button>
-        ))}
+    <div className="grid grid-cols-1 gap-8">
+      <div className="flex items-start justify-between gap-3">
+        <PageTitle hint="Lo que cambies vale para los próximos entrenos. Los ya hechos se quedan como están.">Rutina</PageTitle>
       </div>
 
-      <Card className="p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="truncate font-display text-display">{day.name}</h2>
-            <p className="tnum mt-2 text-caption text-ink-muted">
+      <div className="flex items-center justify-between gap-2">
+        <RoutineSwitch store={store} className="min-w-0" />
+        <IconButton icon="opciones" label={`Opciones de la rutina ${routine.name}`} onClick={() => setSheet('rutina')} className="-mr-3" />
+      </div>
+
+      <DayStrip
+        days={days}
+        selected={day.id}
+        today={due.id}
+        onPick={(d) => setPicked(d.id)}
+        trailing={
+          <button
+            type="button"
+            aria-label="Añadir un día al ciclo"
+            onClick={() => setSheet('nuevo')}
+            className="pressable grid h-[4.25rem] w-14 shrink-0 place-items-center rounded-lg border border-dashed border-line-strong text-ink-muted"
+          >
+            <Icon name="mas" />
+          </button>
+        }
+      />
+
+      <section key={day.id} className="swap">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-display">{day.name}</h2>
+            <p className="tnum mt-1.5 text-caption text-ink-muted">
+              Día {day.index} de {days.length}
               {day.rest
-                ? 'Día de descanso del ciclo'
-                : `${plural(day.exercises.length, 'ejercicio')} · ${plural(totalSets, 'serie')} · ~${Math.round(estimated / 60)} min`}
+                ? ', de descanso'
+                : `, con ${plural(day.exercises.length, 'ejercicio')} y ${plural(sets, 'serie')}. Unos ${Math.round((sets * SEC_PER_SET) / 60)} min`}
+              .
             </p>
           </div>
-          {!day.rest && (
-            <Button size="sm" variant="primary" buzz onClick={() => onStart(day.id)}>
-              Entrenar
-            </Button>
-          )}
+          <IconButton icon="opciones" label={`Opciones del día ${day.index}`} onClick={() => setSheet('dia')} className="-mr-3" />
         </div>
-      </Card>
 
-      {day.rest ? (
-        <Card className="p-8">
-          <p className="font-display text-display text-ink">Descanso</p>
-          <p className="mt-3 max-w-sm text-body text-ink-muted">
-            No hay nada que editar. Si algún día quieres entrenar igualmente, elige otro día del ciclo y dale a
-            «Entrenar».
-          </p>
-        </Card>
-      ) : (
-        <>
-          <SectionTitle>Ejercicios</SectionTitle>
-          <ul className="space-y-2">
-            <AnimatePresence initial={false}>
-              {day.exercises.map((ex, i) => (
-                <motion.li
-                  key={`${ex.id}-${i}`}
-                  layout="position"
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                  transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-                >
-                  <Card className="p-4">
-                    <div className="flex items-start gap-3">
+        {day.rest ? (
+          <div className="mt-6 flex items-center gap-4 rounded-xl bg-sunken p-5">
+            <Icon name="descanso" className="h-7 w-7 text-ink-muted" />
+            <p className="text-body text-ink-muted">Este día no se entrena. Si te apetece hacer algo, elige otro arriba y pulsa «Entrenar este día».</p>
+          </div>
+        ) : (
+          <>
+            <Button variant="primary" size="lg" buzz className="mt-5" onClick={() => onStart(day.id)} disabled={!day.exercises.length}>
+              Entrenar este día
+              <Icon name="flecha" className="h-4 w-4" />
+            </Button>
+
+            <div className="mt-8">
+              <SectionTitle
+                action={
+                  day.exercises.length > 0 && (
+                    <TextButton
+                      icon={editing ? 'hecho' : 'editar'}
+                      onClick={() => {
+                        haptic(8);
+                        setEditing(!editing);
+                      }}
+                    >
+                      {editing ? 'Listo' : 'Editar'}
+                    </TextButton>
+                  )
+                }
+              >
+                Ejercicios
+              </SectionTitle>
+
+              <Glide className="grid grid-cols-1 gap-2">
+                {day.exercises.map((ex, i) => (
+                  /* La clave sigue al ejercicio y no a su puesto: así, al
+                     cambiarlo de orden, se le ve ir de un sitio a otro. */
+                  <article
+                    key={`${ex.id}-${day.exercises.slice(0, i).filter((e) => e.id === ex.id).length}`}
+                    data-glide
+                    data-leave
+                    className="card p-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      <ExerciseThumb id={ex.id} size="md" label={ex.name} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-body font-medium text-ink">{ex.name}</p>
-                        <p className="mt-1 truncate text-micro text-ink-faint">
-                          {ex.muscles.map((m) => `${MUSCLE_LABEL[m.muscle]} ${Math.round(m.share * 100)} %`).join(' · ')}
+                        <p className="text-body font-semibold leading-snug text-ink">{ex.name}</p>
+                        <p className="mt-0.5 text-caption text-ink-muted">
+                          {ex.muscles.map((m) => `${MUSCLE_LABEL[m.muscle]} ${percent(m.share * 100)}`).join(', ')}
+                        </p>
+                        <p className="tnum mt-0.5 text-caption text-ink-faint">
+                          {plural(ex.plannedSets, 'serie')} de {ex.repRange[0]} a {ex.repRange[1]} repeticiones
                         </p>
                       </div>
-
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <IconBtn
-                          label="Subir"
-                          disabled={i === 0}
-                          onClick={() => moveExerciseInDay(day.id, i, i - 1)}
-                          d="M10 15.5v-11M5.5 9L10 4.5 14.5 9"
+                    </div>
+                    {ex.notes && <p className="mt-2 text-caption text-ink-muted">{ex.notes}</p>}
+                    {editing && (
+                      <div className="unfold mt-3 flex items-center justify-between gap-1">
+                        <Stepper
+                          label={`series de ${ex.name}`}
+                          value={ex.plannedSets}
+                          onDown={() => setPlannedSets(day.id, i, ex.plannedSets - 1)}
+                          onUp={() => setPlannedSets(day.id, i, ex.plannedSets + 1)}
+                          downDisabled={ex.plannedSets <= 1}
+                          upDisabled={ex.plannedSets >= 10}
                         />
-                        <IconBtn
-                          label="Bajar"
-                          disabled={i === day.exercises.length - 1}
-                          onClick={() => moveExerciseInDay(day.id, i, i + 1)}
-                          d="M10 4.5v11M5.5 11l4.5 4.5L14.5 11"
-                        />
-                        <IconBtn
-                          label="Quitar"
-                          danger
-                          onClick={() => setRemoving(i)}
-                          d="M5 5l10 10M15 5L5 15"
-                        />
+                        <span className="flex">
+                          <IconButton
+                            icon="subir"
+                            iconClass="h-4 w-4"
+                            label={`Subir ${ex.name}`}
+                            disabled={i === 0}
+                            onClick={() => {
+                              haptic(8);
+                              moveExerciseInDay(day.id, i, i - 1);
+                            }}
+                          />
+                          <IconButton
+                            icon="bajar"
+                            iconClass="h-4 w-4"
+                            label={`Bajar ${ex.name}`}
+                            disabled={i === day.exercises.length - 1}
+                            onClick={() => {
+                              haptic(8);
+                              moveExerciseInDay(day.id, i, i + 1);
+                            }}
+                          />
+                          <IconButton
+                            icon="borrar"
+                            iconClass="h-[18px] w-[18px]"
+                            label={`Quitar ${ex.name}`}
+                            onClick={() => undoable(`${ex.name}, fuera del día ${day.index}`, () => removeExerciseFromDay(day.id, i))}
+                          />
+                        </span>
                       </div>
-                    </div>
+                    )}
+                  </article>
+                ))}
+                {!day.exercises.length && <p className="text-body text-ink-muted">Este día está vacío. Añade el primer ejercicio.</p>}
+                <div data-glide>
+                  <Button
+                    variant="quiet"
+                    icon="mas"
+                    block
+                    onClick={() => setSheet('ejercicio')}
+                    className="h-14 border border-dashed border-line-strong"
+                  >
+                    Añadir un ejercicio
+                  </Button>
+                </div>
+              </Glide>
+            </div>
+          </>
+        )}
+      </section>
 
-                    <div className="mt-3">
-                      <Adjuster
-                        label="Series previstas"
-                        value={String(ex.plannedSets)}
-                        onDown={() => setPlannedSets(day.id, i, ex.plannedSets - 1)}
-                        onUp={() => setPlannedSets(day.id, i, ex.plannedSets + 1)}
-                        downDisabled={ex.plannedSets <= 1}
-                        upDisabled={ex.plannedSets >= 10}
-                      />
-                    </div>
-
-                    <p className="mt-2.5 text-micro text-ink-faint">
-                      Objetivo {ex.repRange[0]}–{ex.repRange[1]} repeticiones
-                      {ex.notes && <span className="text-ink-muted"> · {ex.notes}</span>}
-                    </p>
-                  </Card>
-                </motion.li>
-              ))}
-            </AnimatePresence>
-          </ul>
-
-          <Button variant="quiet" block onClick={() => setAdding(true)} className="h-auto border border-dashed border-line py-4 text-ink-faint hover:text-ink">
-            <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M10 4.5v11M4.5 10h11" strokeLinecap="round" />
-            </svg>
-            Añadir ejercicio al día {day.index}
-          </Button>
-
-          <p className="max-w-md text-micro text-ink-faint">
-            Los cambios aquí valen para los próximos entrenos; las sesiones ya guardadas conservan lo que hiciste ese
-            día. El descanso no se configura: lo cronometras en el entreno y la app descuenta su efecto al comparar.
-          </p>
-        </>
-      )}
-
-      <Sheet open={adding} onClose={() => setAdding(false)} title={`Añadir al día ${day.index}`}>
-        <AddList
+      <Sheet open={sheet === 'ejercicio'} onClose={close} title={`Añadir al día ${day.index}`}>
+        <ExercisePicker
+          taken={new Set(day.exercises.map((e) => e.id))}
           onPick={(id) => {
-            haptic();
             addExerciseToDay(day.id, id, 2);
-            setAdding(false);
+            close();
           }}
         />
       </Sheet>
 
-      <Sheet open={removing != null} onClose={() => setRemoving(null)} title="Quitar de la rutina">
-        <p className="pb-4 text-body text-ink-muted">
-          {removing != null && day.exercises[removing]
-            ? `«${day.exercises[removing]?.name}» deja de aparecer en el día ${day.index}. Tus sesiones anteriores no cambian.`
-            : ''}
-        </p>
-        <div className="flex gap-2 pb-4">
-          <Button variant="outline" block onClick={() => setRemoving(null)}>
-            Cancelar
-          </Button>
-          <Button
-            variant="danger"
-            block
-            buzz
-            onClick={() => {
-              if (removing != null) removeExerciseFromDay(day.id, removing);
-              setRemoving(null);
-            }}
-          >
-            Quitar
-          </Button>
-        </div>
+      <Sheet open={sheet === 'nuevo'} onClose={close} title={`Un día más, detrás del ${day.index}`}>
+        <ActionRow
+          icon="rutina"
+          title="De entreno"
+          hint="Empieza vacío y le añades los ejercicios."
+          onClick={() => {
+            addDay(routine.id, at, false);
+            setPicked(null);
+            close();
+            const fresh = getStore().routines.find((r) => r.id === routine.id)?.days[at + 1];
+            if (fresh) setPicked(fresh.id);
+          }}
+        />
+        <ActionRow
+          icon="descanso"
+          title="De descanso"
+          hint="El ciclo lo cuenta y pasa al siguiente al día siguiente."
+          onClick={() => {
+            addDay(routine.id, at, true);
+            close();
+          }}
+        />
       </Sheet>
-    </div>
-  );
-}
 
-function IconBtn({
-  label,
-  d,
-  onClick,
-  disabled,
-  danger,
-}: {
-  label: string;
-  d: string;
-  onClick: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => {
-        haptic(8);
-        onClick();
-      }}
-      className={cx(
-        'pressable grid h-8 w-8 place-items-center rounded-md transition-colors duration-press',
-        'disabled:pointer-events-none disabled:opacity-25',
-        danger ? 'text-ink-faint hover:bg-bad-wash hover:text-bad-ink' : 'text-ink-faint hover:bg-sunken hover:text-ink',
-      )}
-    >
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d={d} strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </button>
-  );
-}
+      <Sheet open={sheet === 'dia'} onClose={close} title={`Día ${day.index}, ${day.name.toLowerCase()}`}>
+        <ActionRow
+          icon="editar"
+          title="Cambiar el nombre"
+          onClick={() => {
+            close();
+            setNaming({ what: 'dia', id: day.id, value: day.name });
+          }}
+        />
+        <ActionRow
+          icon={day.rest ? 'rutina' : 'descanso'}
+          title={day.rest ? 'Convertirlo en día de entreno' : 'Convertirlo en descanso'}
+          hint={day.rest ? undefined : 'Sus ejercicios se guardan por si lo vuelves a cambiar.'}
+          onClick={() => {
+            haptic(8);
+            toggleRestDay(day.id);
+            close();
+          }}
+        />
+        {at > 0 && (
+          <ActionRow
+            icon="subir"
+            title="Ponerlo un día antes"
+            onClick={() => {
+              setPicked(day.id);
+              moveDay(routine.id, at, at - 1);
+              close();
+            }}
+          />
+        )}
+        {at < days.length - 1 && (
+          <ActionRow
+            icon="bajar"
+            title="Ponerlo un día después"
+            onClick={() => {
+              setPicked(day.id);
+              moveDay(routine.id, at, at + 1);
+              close();
+            }}
+          />
+        )}
+        {days.length > 1 && (
+          <ActionRow
+            icon="borrar"
+            tone="bad"
+            title="Quitar este día"
+            onClick={() => {
+              close();
+              setPicked(days[at + 1]?.id ?? days[at - 1]?.id ?? null);
+              undoable(`Día ${day.index} quitado`, () => removeDay(day.id));
+            }}
+          />
+        )}
+      </Sheet>
 
-function Adjuster({
-  label,
-  value,
-  onDown,
-  onUp,
-  downDisabled,
-  upDisabled,
-}: {
-  label: string;
-  value: string;
-  onDown: () => void;
-  onUp: () => void;
-  downDisabled?: boolean;
-  upDisabled?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-1 rounded-lg border border-line bg-canvas p-1">
-      <button
-        aria-label={`Bajar ${label.toLowerCase()}`}
-        disabled={downDisabled}
-        onClick={() => {
-          haptic(8);
-          onDown();
+      <Sheet open={sheet === 'rutina'} onClose={close} title={routine.name}>
+        <ActionRow
+          icon="editar"
+          title="Cambiar el nombre"
+          onClick={() => {
+            close();
+            setNaming({ what: 'rutina', id: routine.id, value: routine.name });
+          }}
+        />
+        <ActionRow
+          icon="copiar"
+          title="Crear otra a partir de esta"
+          hint="Una copia para cambiarla sin tocar la original."
+          onClick={() => {
+            close();
+            setNaming({ what: 'copia', id: routine.id, value: `${routine.name} 2` });
+          }}
+        />
+        <ActionRow
+          icon="ajustes"
+          title="Restaurar la original"
+          hint="Está en Ajustes, junto a la copia de tus datos."
+          onClick={() => onNavigate('/ajustes')}
+        />
+        {store.routines.length > 1 && (
+          <ActionRow
+            icon="borrar"
+            tone="bad"
+            title="Borrar esta rutina"
+            hint="Los entrenos que hiciste con ella se quedan."
+            onClick={() => {
+              close();
+              setPicked(null);
+              undoable(`${routine.name}, borrada`, () => deleteRoutine(routine.id));
+            }}
+          />
+        )}
+      </Sheet>
+
+      <NameSheet
+        naming={naming}
+        onClose={() => setNaming(null)}
+        onSave={({ what, id, value }) => {
+          if (what === 'dia') renameDay(id, value);
+          else if (what === 'rutina') renameRoutine(id, value);
+          else {
+            const copy = duplicateRoutine(id, value);
+            if (copy) switchRoutine(copy);
+            setPicked(null);
+          }
+          setNaming(null);
         }}
-        className="pressable grid h-9 w-9 shrink-0 place-items-center rounded-md text-ink-faint transition-colors duration-press hover:bg-paper hover:text-ink disabled:pointer-events-none disabled:opacity-25"
-      >
-        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M4.8 10h10.4" strokeLinecap="round" />
-        </svg>
-      </button>
-      <span className="min-w-0 flex-1 text-center">
-        <span className="block text-micro text-ink-faint">{label}</span>
-        <span className="tnum block text-caption font-medium text-ink">{value}</span>
-      </span>
-      <button
-        aria-label={`Subir ${label.toLowerCase()}`}
-        disabled={upDisabled}
-        onClick={() => {
-          haptic(8);
-          onUp();
-        }}
-        className="pressable grid h-9 w-9 shrink-0 place-items-center rounded-md text-ink-faint transition-colors duration-press hover:bg-paper hover:text-ink disabled:pointer-events-none disabled:opacity-25"
-      >
-        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M10 4.8v10.4M4.8 10h10.4" strokeLinecap="round" />
-        </svg>
-      </button>
-    </div>
-  );
-}
-
-function AddList({ onPick }: { onPick: (id: string) => void }) {
-  const [query, setQuery] = useState('');
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return CATALOG_IDS.map((id) => ({ id, name: catalogName(id) }))
-      .filter((x) => !q || x.name.toLowerCase().includes(q))
-      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  }, [query]);
-
-  return (
-    <>
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Buscar ejercicio…"
-        className="mb-3 w-full rounded-lg border border-line bg-paper px-3.5 py-2.5 text-body text-ink outline-none transition duration-200 placeholder:text-ink-faint/70 focus:border-accent/50 focus:ring-4 focus:ring-accent/12"
       />
-      <ul className="border-t border-line pb-4">
-        {list.map((x) => (
-          <li key={x.id}>
-            <button
-              onClick={() => onPick(x.id)}
-              className="flex w-full items-center justify-between gap-3 border-b border-line py-3.5 text-left transition-colors duration-press hover:bg-canvas"
-            >
-              <span className="truncate text-body text-ink">{x.name}</span>
-              <Pill>2 series</Pill>
-            </button>
-          </li>
-        ))}
-        {!list.length && <li className="py-8 text-caption text-ink-faint">Nada con ese nombre.</li>}
-      </ul>
-    </>
+    </div>
+  );
+}
+
+const NAME_TITLE: Record<Naming['what'], string> = {
+  dia: 'Nombre del día',
+  rutina: 'Nombre de la rutina',
+  copia: 'Nombre de la rutina nueva',
+};
+
+function NameSheet({
+  naming,
+  onClose,
+  onSave,
+}: {
+  naming: Naming | null;
+  onClose: () => void;
+  onSave: (n: Naming) => void;
+}) {
+  return (
+    <Sheet open={!!naming} onClose={onClose} title={naming && NAME_TITLE[naming.what]}>
+      {naming && (
+        <form
+          key={`${naming.what}-${naming.id}`}
+          className="pb-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = String(new FormData(e.currentTarget).get('nombre') ?? '').trim();
+            if (value) onSave({ ...naming, value });
+          }}
+        >
+          <input
+            name="nombre"
+            defaultValue={naming.value}
+            aria-label={NAME_TITLE[naming.what]}
+            maxLength={40}
+            required
+            autoComplete="off"
+            enterKeyHint="done"
+            className="field"
+          />
+          <Button type="submit" variant="primary" size="lg" block className="mt-3">
+            Guardar
+          </Button>
+        </form>
+      )}
+    </Sheet>
   );
 }

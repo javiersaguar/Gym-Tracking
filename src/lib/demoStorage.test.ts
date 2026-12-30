@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /* La regla del modo demo es una sola y no admite matices: mirar el ejemplo no
    puede tocar los datos de verdad. Estas pruebas la comprueban desde fuera,
    sobre el almacenamiento real, porque es el sitio donde un descuido cuesta un
    histórico entero. */
 
-const KEY = 'gym-tracking:v1';
+const KEY = 'gym-tracking:v3';
+const LEGACY = 'gym-tracking:v1';
 
 function fakeStorage() {
   const map = new Map<string, string>();
@@ -27,12 +28,26 @@ let disk: ReturnType<typeof fakeStorage>;
 let storage: typeof import('./storage');
 let demo: typeof import('./demo');
 
+let opened: (typeof import('./storage'))[] = [];
+async function openStorage() {
+  const s = await import('./storage');
+  opened.push(s);
+  return s;
+}
+
+/* El guardado espera 120 ms para agrupar. Si uno se queda a medias, cae en el
+   disco de la prueba siguiente y la hace fallar solo a veces. */
+afterEach(() => {
+  for (const s of opened) s.flushNow();
+  opened = [];
+});
+
 beforeEach(async () => {
   vi.resetModules();
   disk = fakeStorage();
   vi.stubGlobal('localStorage', disk);
   vi.stubGlobal('sessionStorage', fakeStorage());
-  storage = await import('./storage');
+  storage = await openStorage();
   demo = await import('./demo');
 });
 
@@ -106,7 +121,7 @@ describe('modo demo', () => {
     demo.startDemo();
     /* Recargar = volver a cargar los módulos con el mismo sessionStorage. */
     vi.resetModules();
-    const storage2 = await import('./storage');
+    const storage2 = await openStorage();
     const demo2 = await import('./demo');
     expect(storage2.isDemo()).toBe(false);
     demo2.restoreDemo();
@@ -116,7 +131,7 @@ describe('modo demo', () => {
     demo2.stopDemo();
     vi.resetModules();
     vi.stubGlobal('sessionStorage', fakeStorage());
-    const storage3 = await import('./storage');
+    const storage3 = await openStorage();
     const demo3 = await import('./demo');
     demo3.restoreDemo();
     expect(storage3.isDemo()).toBe(false);
@@ -158,9 +173,9 @@ describe('actualizar la app con un entreno a medias', () => {
   };
 
   it('la sesión en curso y sus series llegan intactas', async () => {
-    disk.setItem(KEY, JSON.stringify(viejo));
+    disk.setItem(LEGACY, JSON.stringify(viejo));
     vi.resetModules();
-    const fresh = await import('./storage');
+    const fresh = await openStorage();
     const active = fresh.getStore().active;
 
     expect(active?.id).toBe('en-curso');
@@ -178,9 +193,9 @@ describe('actualizar la app con un entreno a medias', () => {
   });
 
   it('lo nuevo se puede apuntar encima sin tocar lo que ya había', async () => {
-    disk.setItem(KEY, JSON.stringify(viejo));
+    disk.setItem(LEGACY, JSON.stringify(viejo));
     vi.resetModules();
-    const fresh = await import('./storage');
+    const fresh = await openStorage();
     const actions = await import('./actions');
 
     actions.setPartials(0, 0, 3);

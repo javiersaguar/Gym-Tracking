@@ -1,5 +1,6 @@
 import { HEADS, headSplit } from './heads';
-import { exerciseStats, WEEKLY_TARGET } from './metrics';
+import { exerciseStats, setCredit, WEEKLY_SETS, weeksIn } from './metrics';
+import { bandScore, effortScore, freqScore, grade } from './muscleState';
 import type { Muscle, Session } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -10,8 +11,8 @@ import type { Muscle, Session } from './types';
  * hombro «bien cubierto» y no haber tocado el deltoides posterior en un mes,
  * y eso solo se ve bajando un nivel.
  *
- * Cada serie reparte su volumen dos veces: primero entre grupos, con el reparto
- * del ejercicio, y después entre las cabezas de cada grupo con `headSplit`. La
+ * Cada ejercicio reparte dos veces: primero cuenta series para cada grupo, con
+ * `setCredit`, y después las divide entre sus cabezas con `headSplit`. La
  * referencia de cada cabeza es la franja semanal del grupo dividida a partes
  * iguales, y ese es el punto flojo conocido del cálculo: no todas las porciones
  * necesitan el mismo trabajo. Por eso la interfaz enseña las series de cada una
@@ -33,19 +34,6 @@ export type HeadState = {
   /** Falso cuando algún ejercicio no declara reparto y se ha estimado. */
   exact: boolean;
 };
-
-const IDEAL_FREQ = 2;
-const RIR_LOW = 0;
-const RIR_HIGH = 3;
-
-const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-
-function bandScore(value: number, [low, high]: [number, number]): number {
-  if (value <= 0) return 0;
-  if (value >= low && value <= high) return 1;
-  if (value < low) return clamp01(value / low);
-  return clamp01(1 - (value - high) / (high * 1.5));
-}
 
 type Acc = {
   sets: number;
@@ -69,7 +57,7 @@ export function headStates(
   now = Date.now(),
 ): HeadState[] {
   const from = now - days * 86_400_000;
-  const weeks = Math.max(days / 7, 1);
+  const weeks = weeksIn(sessions, days, now);
   const acc = new Map<string, Acc>();
 
   const get = (id: string) => {
@@ -91,17 +79,18 @@ export function headStates(
       if (!share) continue;
       const st = exerciseStats(ex);
       if (st.sets === 0) continue;
+      const sets = st.sets * setCredit(ex.exerciseId, muscle, share);
 
       const { shares, exact } = headSplit(ex.exerciseId, muscle);
       for (const [id, part] of Object.entries(shares)) {
         if (part <= 0) continue;
         const v = get(id);
-        v.sets += st.sets * share * part;
+        v.sets += sets * part;
         v.tonnage += st.tonnage * share * part;
         if (!exact) v.exact = false;
         /* La frecuencia se cuenta cuando la cabeza recibe algo más que un
            roce: media serie repartida no es haber entrenado esa porción. */
-        if (st.sets * share * part >= 0.5) v.days.add(dayKey);
+        if (sets * part >= 0.5) v.days.add(dayKey);
         if (st.rirAvg != null) {
           v.rirSum += st.rirAvg;
           v.rirN += 1;
@@ -111,9 +100,8 @@ export function headStates(
   }
 
   const list = HEADS[muscle];
-  const target = WEEKLY_TARGET[muscle];
   /* Referencia por cabeza: la franja del grupo repartida a partes iguales. */
-  const per: [number, number] = [target[0] / list.length, target[1] / list.length];
+  const per: [number, number] = [WEEKLY_SETS[0] / list.length, WEEKLY_SETS[1] / list.length];
 
   return list
     .map((h): HeadState => {
@@ -122,15 +110,13 @@ export function headStates(
       const freqPerWeek = (v?.days.size ?? 0) / weeks;
       const rirAvg = v && v.rirN > 0 ? v.rirSum / v.rirN : null;
 
-      const parts: number[] = [bandScore(setsPerWeek, per), clamp01(freqPerWeek / IDEAL_FREQ)];
-      if (rirAvg != null) {
-        parts.push(bandScore(RIR_HIGH + 1 - rirAvg, [1, RIR_HIGH + 1 - RIR_LOW]));
-      }
-
       return {
         id: h.id,
         muscle,
-        score: v && v.sets > 0 ? Math.round((parts.reduce((a, c) => a + c, 0) / parts.length) * 100) : null,
+        score:
+          v && v.sets > 0
+            ? grade(bandScore(setsPerWeek, per), [freqScore(freqPerWeek), effortScore(rirAvg)])
+            : null,
         setsPerWeek,
         sets: v?.sets ?? 0,
         tonnage: v?.tonnage ?? 0,

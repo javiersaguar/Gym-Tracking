@@ -9,13 +9,26 @@
     <title>Gym Tracking</title>
     <meta name="description" content="Seguimiento de entrenamiento con cronómetro de descanso y análisis por grupo muscular. Funciona sin conexión." />
     <meta name="theme-color" content="#FAFAF8" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Gym" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
+    <script>
+      /* El tema, antes del primer pintado: si no, en oscuro habría un fogonazo
+         blanco al abrir. El resto de la lógica está en src/lib/theme.ts. */
+      (function () {
+        var choice = 'auto';
+        try {
+          choice = localStorage.getItem('gym-tracking:tema') || 'auto';
+        } catch (e) {}
+        var dark = choice === 'oscuro' || (choice === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'oscuro' : 'claro';
+        if (dark) document.querySelector('meta[name="theme-color"]').content = '#0E0E0F';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

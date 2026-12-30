@@ -68,6 +68,9 @@ export type Routine = {
   id: string;
   name: string;
   days: Day[];
+  /** Dónde se hace. Cada gimnasio tiene sus máquinas, y 40 kg en un remo no
+   *  son 40 kg en el otro: sirve para no mezclar marcas al comparar. */
+  place?: string;
 };
 
 /** Lo hecho con un lado en un ejercicio unilateral. */
@@ -101,6 +104,21 @@ export type LoggedSet = {
    * Solo es nulo en la primerísima serie de la sesión, que no tiene un antes.
    */
   restSec: number | null;
+  /**
+   * De dónde sale `restSec`. Ausente es lo normal: lo midió el reloj.
+   *
+   *   · `auto`: el reloj marcó menos de un minuto, que no es un descanso sino
+   *     haberse olvidado de darle y estar apuntando varias series de golpe.
+   *     Se cuenta el descanso por defecto y lo medido se guarda en `restRaw`.
+   *   · `mano`: lo escribiste tú, y nada lo vuelve a cambiar.
+   */
+  restFrom?: 'auto' | 'mano';
+  /** Lo que marcó el reloj antes de corregirlo. Solo existe con `auto`. */
+  restRaw?: number;
+  /** Descanso entre un brazo y el otro, en segundos, si se midió. */
+  sideRestSec?: number | null;
+  /** El primer lado ya está hecho y falta el otro. Solo dura mientras tanto. */
+  sideDone?: 'izq' | 'der' | null;
   /** Momento en que se marcó como hecha. */
   at: number;
   done: boolean;
@@ -129,10 +147,14 @@ export type LoggedExercise = {
    * ejercicio se puede hacer a un brazo un día suelto.
    */
   perSide?: boolean;
+  /** Medir también el descanso entre un brazo y el otro. */
+  sideRest?: boolean;
 };
 
 export type Session = {
   id: string;
+  /** Rutina a la que pertenece. Cada una lleva su propio ciclo. */
+  routineId?: string;
   dayId: string;
   dayIndex: number;
   dayName: string;
@@ -154,16 +176,34 @@ export type Settings = {
   backupEvery: number;
   /** Sesiones guardadas la última vez que se descargó una copia. */
   lastBackupCount: number;
+  /** Qué hacer con los descansos que en realidad son un olvido. */
+  restRule: RestRule;
+  /** Aspecto. `auto` sigue al móvil. */
+  theme: 'auto' | 'claro' | 'oscuro';
+  /** Oscurecer la pantalla mientras corre el descanso, para gastar menos. */
+  dimOnRest: boolean;
 };
+
+/** Un descanso medido por debajo de `below` segundos se cuenta como `value`. */
+export type RestRule = { on: boolean; below: number; value: number };
+
+/** Lo que se recuerda de un ejercicio de una sesión a otra. */
+export type ExercisePrefs = { perSide?: boolean; sideRest?: boolean };
 
 export type Store = {
   version: number;
-  routine: Routine;
+  routines: Routine[];
+  /** Rutina en uso. Cambiarla no toca la posición de las demás. */
+  routineId: string;
   sessions: Session[];
   /** Sesión en curso. Sobrevive a cerrar la app: es lo que la hace usable
    *  en un gimnasio sin cobertura. */
   active: Session | null;
   /** Marcas de referencia sembradas antes de usar la app, por ejercicio. */
   seedRefs: Record<string, { weight: number; reps: number }[]>;
+  prefs: Record<string, ExercisePrefs>;
   settings: Settings;
+  /** Huella de los datos de la versión anterior en el momento de traerlos.
+   *  Ver `mergeLegacy` en `storage.ts`. */
+  legacy?: { print: string; at: number };
 };

@@ -1,25 +1,23 @@
-import { motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
-import { Button, Card, Pill, Rule, SectionTitle, Sheet, Stat, cx } from '../components/ui';
-import { deleteSession } from '../lib/actions';
-import { analyse, VERDICT_COPY, type Note } from '../lib/analysis';
-import { clock, duration, hhmm, kg, longDate, plural, signedPct, tonnage } from '../lib/format';
+import { ExerciseThumb } from '../components/ExerciseThumb';
+import { Confirm } from '../components/Sheet';
+import { ChangeList } from '../components/charts';
+import { Icon, type IconName } from '../components/icons';
+import { Button, Card, IconButton, PageTitle, Pill, ScaleDots, SectionTitle, Stat, cx } from '../components/ui';
+import { addSessions, deleteSession } from '../lib/actions';
+import { analyse, indexTone, restStory, VERDICT_COPY, type ExerciseReview, type Note } from '../lib/analysis';
+import { clock, duration, hhmm, kg, kilos, longDate, plural, relativeDay, setText, signedPct, tonnage } from '../lib/format';
 import type { MuscleProgress } from '../lib/metrics';
+import { toast } from '../lib/toast';
 import { MUSCLE_LABEL, type Session, type Store } from '../lib/types';
 
-/** Etiqueta del índice. Siempre con texto: el color por sí solo no informa. */
-function indexTone(index: number | null) {
-  if (index == null) return { tone: 'neutral' as const, label: 'Primera vez', text: 'text-ink' };
-  if (index >= 106) return { tone: 'good' as const, label: 'Por encima', text: 'text-good-ink' };
-  if (index >= 94) return { tone: 'neutral' as const, label: 'En línea', text: 'text-ink' };
-  return { tone: 'warn' as const, label: 'Por debajo', text: 'text-warn-ink' };
-}
-
-const NOTE_ICON: Record<Note['kind'], { path: string; color: string; label: string }> = {
-  good: { path: 'M4.8 10.4l3.5 3.5 7-7.8', color: 'text-good-ink', label: 'A favor' },
-  watch: { path: 'M10 5.8v4.8M10 14v.3', color: 'text-warn-ink', label: 'Atención' },
-  info: { path: 'M10 9.2v5.2M10 5.9v.3', color: 'text-ink-faint', label: 'Dato' },
+const NOTE_ICON: Record<Note['kind'], { icon: IconName; color: string; label: string }> = {
+  good: { icon: 'hecho', color: 'text-good-ink', label: 'A favor' },
+  watch: { icon: 'aviso', color: 'text-warn-ink', label: 'Atención' },
+  info: { icon: 'info', color: 'text-ink-faint', label: 'Dato' },
 };
+
+const order = (i: number) => ({ '--i': i }) as React.CSSProperties;
 
 export function Resumen({
   store,
@@ -30,12 +28,12 @@ export function Resumen({
 }: {
   store: Store;
   session: Session;
-  /** Recién terminada: cambia el tono y ofrece volver al inicio. */
+  /** Recién terminada: se cierra volviendo a la portada, no al historial. */
   fresh?: boolean;
   onNavigate: (to: string) => void;
   onDeleted: () => void;
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const analysis = useMemo(() => {
     const history = store.sessions
@@ -44,334 +42,276 @@ export function Resumen({
     return analyse(session, history, store.seedRefs, store.settings.weightStep);
   }, [store.sessions, store.seedRefs, store.settings.weightStep, session]);
 
-  const { stats, index, verdict, headline, muscles, prs, notes, exercises } = analysis;
-  const copy = VERDICT_COPY[verdict];
+  const { stats, index, verdict, headline, muscles, prs, notes, exercises, attribution: split } = analysis;
   const tone = indexTone(index);
+  const story = split && restStory(split);
 
   return (
-    <div className="space-y-10 pb-8">
-      <header>
-        <p className="text-caption text-ink-faint">
-          {longDate(session.start)} · {hhmm(session.start)}
-        </p>
-        <h1 className="mt-2 font-display text-display-lg">{copy.title}</h1>
-        <p className="mt-2 text-caption text-ink-muted">
-          Día {session.dayIndex} · {session.dayName}
-        </p>
-      </header>
+    <div className="grid grid-cols-1 gap-10">
+      <div className="grid grid-cols-1 gap-6">
+        <PageTitle
+          hint={
+            <>
+              {session.dayName}. {longDate(session.start)}, a las {hhmm(session.start)}.
+            </>
+          }
+        >
+          {VERDICT_COPY[verdict].title}
+        </PageTitle>
 
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
-        <Card className={cx('overflow-hidden', verdict === 'record' && 'border-accent/35')}>
-          <div className="flex items-start gap-5 p-6">
-            <div className="shrink-0">
-              <div className="label">Índice</div>
-              <div
-                className={cx(
-                  'tnum mt-1.5 font-medium tracking-tightest',
-                  index == null ? 'text-figure text-ink-faint' : 'text-figure-xl',
-                  index != null && tone.text,
-                )}
-              >
-                {index ?? 'sin dato'}
+        <Card className="p-5">
+          {index != null && (
+            <>
+              <div className="flex items-baseline gap-3">
+                <span className={cx('tnum text-figure-xl font-semibold', tone.text)}>{index}</span>
+                <span className={cx('text-body font-semibold', tone.text)}>{tone.label}</span>
               </div>
-              <Pill tone={tone.tone} className="mt-2">
-                {tone.label}
-              </Pill>
-            </div>
-            <p className="min-w-0 flex-1 text-body text-ink-muted">{headline}</p>
-          </div>
+              <IndexMeter value={index} />
+            </>
+          )}
+          <p className={cx('text-body text-ink-muted', index != null && 'mt-4')}>{headline}</p>
 
-          <div className="grid grid-cols-2 gap-y-5 border-t border-line px-6 py-5 sm:grid-cols-4">
+          <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-line pt-5">
             <Stat label="Duración" value={duration(stats.durationSec)} />
-            <Stat label="Tonelaje" value={tonnage(stats.tonnage)} tone="accent" />
-            <Stat label="Series" value={stats.sets} hint={`${stats.reps} reps`} />
-            <Stat
-              label="Descanso medio"
-              value={stats.restAvg != null ? clock(stats.restAvg) : '—'}
-              hint={`${Math.round(stats.density)} kg/min`}
-            />
+            <Stat label="Tonelaje" value={tonnage(stats.tonnage)} hint={`${Math.round(stats.density)} kg por minuto`} />
+            <Stat label="Series" value={kg(stats.sets)} hint={plural(stats.reps, 'repetición', 'repeticiones')} />
+            <Stat label="Descanso medio" value={stats.restAvg != null ? clock(stats.restAvg) : 'Sin medir'} />
           </div>
         </Card>
-      </motion.div>
-
-      {analysis.attribution && Math.abs(analysis.attribution.totalPct) >= 1 && (
-        <section>
-          <SectionTitle>Descanso o mejora real</SectionTitle>
-          <Card className="p-5">
-            <p className="text-caption text-ink-muted">
-              El volumen de esta sesión frente a tu referencia, partido en dos: lo que explica haber descansado
-              distinto y lo que es cambio tuyo.
-            </p>
-            <div className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line">
-              <div className="bg-paper px-3 py-2.5">
-                <p className="text-micro text-ink-faint">Total</p>
-                <p className="tnum mt-0.5 text-caption font-medium text-ink">
-                  {signedPct(analysis.attribution.totalPct)}
-                </p>
-              </div>
-              <div className="bg-paper px-3 py-2.5">
-                <p className="text-micro text-ink-faint">Por descanso</p>
-                <p className="tnum mt-0.5 text-caption font-medium text-ink-muted">
-                  {signedPct(analysis.attribution.restPct)}
-                </p>
-              </div>
-              <div className="bg-paper px-3 py-2.5">
-                <p className="text-micro text-ink-faint">Real</p>
-                <p
-                  className={cx(
-                    'tnum mt-0.5 text-caption font-medium',
-                    analysis.attribution.realPct > 1
-                      ? 'text-good-ink'
-                      : analysis.attribution.realPct < -1
-                        ? 'text-warn-ink'
-                        : 'text-ink',
-                  )}
-                >
-                  {signedPct(analysis.attribution.realPct)}
-                </p>
-              </div>
-            </div>
-            {/* Barra de reparto: cuánto del movimiento explica el descanso. */}
-            <div className="mt-3 h-[6px] overflow-hidden rounded-[3px] bg-line-soft">
-              <div
-                className="h-full rounded-[3px] bg-ink-faint"
-                style={{
-                  width: `${Math.round(analysis.attribution.restShare * 100)}%`,
-                  transition: 'width 420ms cubic-bezier(.16,1,.3,1)',
-                }}
-              />
-            </div>
-            <p className="mt-2 text-micro text-ink-faint">
-              El descanso explica un {Math.round(analysis.attribution.restShare * 100)} % del movimiento
-              {analysis.attribution.restDeltaSec != null &&
-                Math.abs(analysis.attribution.restDeltaSec) >= 15 &&
-                ` · ${clock(Math.abs(analysis.attribution.restDeltaSec))} ${analysis.attribution.restDeltaSec > 0 ? 'más' : 'menos'} de media`}
-              .
-            </p>
-          </Card>
-        </section>
-      )}
+      </div>
 
       {prs.length > 0 && (
         <section>
-          <SectionTitle>Récords</SectionTitle>
-          <div className="space-y-2">
+          <SectionTitle>{prs.length === 1 ? 'Un récord' : `${prs.length} récords`}</SectionTitle>
+          <ul className="stagger grid grid-cols-1 gap-2">
             {prs.map((pr, i) => (
-              <motion.div
-                key={pr.exerciseId}
-                initial={{ opacity: 0, scale: 0.97 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.07 * i, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-              >
-                <Card className="flex items-center gap-4 border-accent/25 p-4">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-info-wash text-info-ink">
-                    <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7">
-                      <path d="M6.6 3.6h6.8v3.1a3.4 3.4 0 01-6.8 0V3.6zM6.6 4.7H4.4v1.1a2.5 2.5 0 002.5 2.5M13.4 4.7h2.2v1.1a2.5 2.5 0 01-2.5 2.5M10 10.2v3.3M7.5 16.4h5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
+              <li key={pr.exerciseId} style={order(i)} className="flex items-center gap-4 rounded-xl bg-accent-wash p-4">
+                <Icon name="trofeo" className="stamp h-7 w-7 text-accent" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-body font-semibold text-ink">{pr.name}</span>
+                  <span className="tnum block text-caption text-ink-muted">
+                    {setText(pr)}, unos {kilos(pr.e1rm, 0)} a una repetición
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body font-medium text-ink">{pr.name}</p>
-                    <p className="tnum text-micro text-ink-muted">
-                      {kg(pr.weight)} kg × {pr.reps} · 1RM estimado {kg(pr.e1rm, 0)} kg
-                    </p>
-                  </div>
-                  <Pill tone="accent">{signedPct(((pr.e1rm - pr.prev) / pr.prev) * 100, 1)}</Pill>
-                </Card>
-              </motion.div>
+                </span>
+                <span className="tnum shrink-0 text-body font-semibold text-accent-deep">
+                  {signedPct(((pr.e1rm - pr.prev) / pr.prev) * 100, 1)}
+                </span>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
 
       <section>
-        <SectionTitle>Por grupo muscular</SectionTitle>
-        <div className="border-t border-line">
-          {muscles.map((m) => (
-            <MuscleRow key={m.muscle} progress={m} />
+        <SectionTitle hint="Cada uno frente a lo que hiciste este mismo día en el ciclo anterior.">Ejercicio a ejercicio</SectionTitle>
+        <ul className="grid grid-cols-1 gap-2">
+          {exercises.map((e) => (
+            <ExerciseRow key={e.exerciseId} review={e} sessionAt={session.start} />
           ))}
-          {!muscles.length && <p className="py-6 text-caption text-ink-faint">Ninguna serie registrada.</p>}
-        </div>
+        </ul>
+        {!exercises.length && <p className="text-body text-ink-muted">No se marcó ninguna serie.</p>}
       </section>
+
+      {split && story && (
+        <section>
+          <SectionTitle hint={story.text}>¿Descanso o mejora real?</SectionTitle>
+          <ChangeList
+            data={[
+              { key: 'total', label: 'Volumen total', value: split.totalPct, display: signedPct(split.totalPct) },
+              { key: 'descanso', label: 'Por el descanso', value: split.restPct, display: signedPct(split.restPct) },
+              { key: 'real', label: 'Tuyo', value: split.realPct, display: signedPct(split.realPct) },
+            ]}
+          />
+        </section>
+      )}
+
+      {muscles.length > 0 && (
+        <section>
+          <SectionTitle hint="Un 100 es lo que venías haciendo este día. El descanso no puntúa: solo ayuda a entender el volumen.">
+            Por grupo muscular
+          </SectionTitle>
+          <MuscleTable rows={muscles} />
+        </section>
+      )}
 
       {notes.length > 0 && (
         <section>
           <SectionTitle>Lectura del entreno</SectionTitle>
-          <div className="border-t border-line">
-            {notes.map((n, i) => {
-              const icon = NOTE_ICON[n.kind];
+          <ul className="grid grid-cols-1 gap-4">
+            {notes.map((n) => {
+              const { icon, color, label } = NOTE_ICON[n.kind];
               return (
-                <div key={i} className="flex gap-3.5 border-b border-line py-4">
-                  <span className={cx('mt-[3px] shrink-0', icon.color)} aria-label={icon.label}>
-                    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9">
-                      {n.kind === 'good' ? (
-                        <path d={icon.path} strokeLinecap="round" strokeLinejoin="round" />
-                      ) : (
-                        <>
-                          <circle cx="10" cy="10" r="7.4" strokeWidth="1.4" />
-                          <path d={icon.path} strokeLinecap="round" />
-                        </>
-                      )}
-                    </svg>
+                <li key={n.text} className="flex gap-3">
+                  <span role="img" aria-label={label} className={cx('mt-1', color)}>
+                    <Icon name={icon} className="h-[18px] w-[18px]" />
                   </span>
                   <p className="text-body text-ink-muted">{n.text}</p>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
       )}
 
-      <section>
-        <SectionTitle>Ejercicio a ejercicio</SectionTitle>
-        <div className="space-y-2.5">
-          {exercises.map((e) => (
-            <Card key={e.exerciseId} className="p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-body font-medium text-ink">{e.name}</p>
-                  <p className="tnum mt-1 text-micro text-ink-faint">
-                    {plural(e.sets, 'serie')} · mejor {e.best} · {tonnage(e.tonnage)}
-                    {e.restAvg != null && ` · descanso ${clock(e.restAvg)}`}
-                    {e.rirAvg != null && ` · RIR ${e.rirAvg.toFixed(1)}`}
-                  </p>
-                </div>
-                {e.deltaPct != null && (
-                  <Pill tone={e.deltaPct > 1 ? 'good' : e.deltaPct < -1 ? 'warn' : 'neutral'}>
-                    {signedPct(e.deltaPct, 1)}
-                  </Pill>
-                )}
-              </div>
-              <p
-                className={cx(
-                  'mt-3 rounded-md px-3 py-2.5 text-caption',
-                  e.advice.move === 'sube'
-                    ? 'bg-good-wash text-good-ink'
-                    : e.advice.move === 'baja'
-                      ? 'bg-warn-wash text-warn-ink'
-                      : 'bg-canvas text-ink-muted',
-                )}
-              >
-                <span className="font-semibold">La próxima vez: </span>
-                {e.advice.text}
-              </p>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {session.note && (
+      {(session.note || session.feel != null) && (
         <section>
-          <SectionTitle>Tu nota</SectionTitle>
-          <p className="border-l-2 border-line pl-4 font-display text-title-lg text-ink-muted">«{session.note}»</p>
+          <SectionTitle action={session.feel != null && <ScaleDots value={session.feel} className="origin-right scale-150" />}>
+            Cómo te sentiste
+          </SectionTitle>
+          <p className="text-body text-ink-muted">{session.note ?? `${session.feel} de 5, sin nota.`}</p>
         </section>
       )}
-
-      <Rule />
 
       <div className="flex gap-2">
-        {fresh ? (
-          <Button variant="primary" block size="lg" onClick={() => onNavigate('/')}>
-            Volver a la portada
-          </Button>
-        ) : (
-          <>
-            <Button variant="outline" block onClick={() => onNavigate('/historial')}>
-              Volver al historial
-            </Button>
-            <Button variant="quiet" onClick={() => setConfirmDelete(true)} aria-label="Borrar sesión">
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
-                <path d="M4.6 6h10.8M8 6V4.5h4V6M6.5 6l.6 9.3h5.8l.6-9.3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </Button>
-          </>
-        )}
+        <Button
+          variant={fresh ? 'primary' : 'outline'}
+          size="lg"
+          block
+          onClick={() => onNavigate(fresh ? '/' : '/historial')}
+        >
+          {fresh ? 'Volver a la portada' : 'Ver todos los entrenos'}
+        </Button>
+        <IconButton icon="borrar" label="Borrar este entreno" className="h-[3.25rem] w-[3.25rem]" onClick={() => setConfirming(true)} />
       </div>
 
-      <Sheet open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Borrar esta sesión">
-        <p className="pb-4 text-body text-ink-muted">
-          Desaparece del histórico y deja de contar en el progreso. No se puede deshacer.
-        </p>
-        <div className="flex gap-2 pb-4">
-          <Button variant="outline" block onClick={() => setConfirmDelete(false)}>
-            Cancelar
-          </Button>
-          <Button
-            variant="danger"
-            block
-            buzz
-            onClick={() => {
-              deleteSession(session.id);
-              setConfirmDelete(false);
-              onDeleted();
-            }}
-          >
-            Borrar
-          </Button>
-        </div>
-      </Sheet>
+      <Confirm
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title="Borrar este entreno"
+        body="Sale del histórico y deja de contar en tu progreso y en lo que se propone al marcar series."
+        yes="Borrar"
+        onYes={() => {
+          const gone = deleteSession(session.id);
+          setConfirming(false);
+          onDeleted();
+          if (gone) toast('Entreno borrado', { label: 'Deshacer', run: () => addSessions([gone]) });
+        }}
+      />
     </div>
   );
 }
 
-function MuscleRow({ progress }: { progress: MuscleProgress }) {
-  const tone = indexTone(progress.index);
-  /* Fuerza y volumen ajustado son las dos piezas del índice. El efecto del
-     descanso se enseña aparte y en gris: no puntúa, explica. */
-  const parts: [string, number | null][] = [
-    ['Fuerza', progress.parts.capacity],
-    ['Volumen', progress.parts.volumeAdjusted],
-    ['Por descanso', progress.parts.restEffect],
-  ];
-
+/** Dónde cae el índice respecto a tu media, que es el 100 y va en el centro. */
+function IndexMeter({ value }: { value: number }) {
+  const at = ((Math.max(80, Math.min(120, value)) - 80) / 40) * 100;
   return (
-    <div className="border-b border-line py-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-body font-medium text-ink">{MUSCLE_LABEL[progress.muscle]}</p>
-          <p className="tnum mt-1 text-micro text-ink-faint">
-            {progress.current.sets.toFixed(1)} series efectivas · {tonnage(progress.current.tonnage)}
+    <div className="relative mx-1.5 mt-3 h-8" aria-hidden>
+      <span className="absolute inset-x-0 top-[5px] h-0.5 rounded-full bg-line" />
+      <span className="absolute left-1/2 top-[-3px] h-[18px] w-0.5 -translate-x-1/2 rounded-full bg-line-strong" />
+      <span className="absolute left-1/2 top-5 -translate-x-1/2 text-micro text-ink-faint">Tu media</span>
+      <span
+        className="stamp absolute top-0 -ml-1.5 h-3 w-3 rounded-full bg-accent ring-[3px] ring-paper"
+        style={{ left: `${at}%` }}
+      />
+    </div>
+  );
+}
+
+const MOVE = {
+  sube: { icon: 'sube', color: 'text-good-ink' },
+  baja: { icon: 'baja', color: 'text-warn-ink' },
+  mantiene: { icon: 'igual', color: 'text-ink-faint' },
+  nuevo: { icon: 'info', color: 'text-ink-faint' },
+} as const satisfies Record<ExerciseReview['advice']['move'], { icon: IconName; color: string }>;
+
+function ExerciseRow({ review: e, sessionAt }: { review: ExerciseReview; sessionAt: number }) {
+  const extras = [
+    e.restAvg != null && `descanso de ${clock(e.restAvg)}`,
+    e.rirAvg != null && `RIR ${kg(e.rirAvg)}`,
+  ].filter(Boolean);
+  const move = MOVE[e.advice.move];
+  return (
+    <Card as="li" className="p-4">
+      <div className="flex gap-3">
+        <ExerciseThumb id={e.exerciseId} size="sm" label={e.name} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-body font-semibold leading-snug text-ink">{e.name}</p>
+            {e.deltaPct != null && (
+              <Pill tone={e.deltaPct > 1 ? 'good' : e.deltaPct < -1 ? 'warn' : 'neutral'}>{signedPct(e.deltaPct, 1)}</Pill>
+            )}
+          </div>
+          <p className="tnum mt-1 text-caption text-ink">
+            {plural(e.sets, 'serie')}, la mejor {e.best}
           </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2.5">
-          <span className={cx('tnum font-medium', progress.index == null ? 'text-caption text-ink-faint' : cx('text-figure', tone.text))}>
-            {progress.index ?? 'sin dato'}
-          </span>
-          <Pill tone={tone.tone}>{tone.label}</Pill>
+          {e.against && (
+            <p className="tnum text-caption text-ink-muted">
+              {e.against.sameDay ? 'Ciclo anterior' : `Otro día, ${relativeDay(e.against.at, sessionAt).toLowerCase()}`}: {e.against.best}
+            </p>
+          )}
+          <p className="tnum text-caption text-ink-faint">{[tonnage(e.tonnage), ...extras].join(', ')}</p>
         </div>
       </div>
+      <p className="mt-3 flex gap-2.5 rounded-lg bg-sunken p-3 text-caption text-ink-muted">
+        <Icon name={move.icon} className={cx('mt-0.5', move.color)} />
+        <span>
+          <span className="font-semibold text-ink">La próxima vez. </span>
+          {e.advice.text}
+        </span>
+      </p>
+    </Card>
+  );
+}
 
-      {progress.baseline && (
-        <dl className="mt-3 grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line">
-          {parts.map(([label, r], i) => {
-            /* El tercero es contexto, no mérito: nunca se pinta de color. */
-            const neutral = i === 2;
-            return (
-              <div key={label} className="bg-paper px-3 py-2">
-                <dt className="text-micro text-ink-faint">{label}</dt>
-                <dd
-                  className={cx(
-                    'tnum mt-0.5 text-caption font-medium',
-                    r == null || neutral
-                      ? 'text-ink-faint'
-                      : r > 1.02
-                        ? 'text-good-ink'
-                        : r < 0.98
-                          ? 'text-warn-ink'
-                          : 'text-ink',
-                  )}
-                >
-                  {r == null ? 'sin dato' : signedPct((r - 1) * 100)}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      )}
-      {!progress.baseline && (
-        <p className="mt-2 text-micro text-ink-faint">
-          Sin sesiones anteriores de este grupo: esta pasa a ser la referencia.
-        </p>
-      )}
-    </div>
+/** Fuerza y volumen son las dos piezas del índice; el descanso va al lado y en
+ *  gris porque explica, pero no puntúa. */
+function MuscleTable({ rows }: { rows: MuscleProgress[] }) {
+  const cell = (r: number | null, plain?: boolean) => {
+    if (r == null) return <span className="text-ink-faint">sin dato</span>;
+    const color = plain ? 'text-ink-faint' : r > 1.02 ? 'text-good-ink' : r < 0.98 ? 'text-warn-ink' : 'text-ink';
+    return <span className={color}>{signedPct((r - 1) * 100)}</span>;
+  };
+  return (
+    <table className="w-full text-caption">
+      <thead>
+        <tr className="text-right text-micro text-ink-faint">
+          <th scope="col" className="pb-1 text-left font-medium">
+            Músculo
+          </th>
+          <th scope="col" className="pb-1 font-medium">
+            Fuerza
+          </th>
+          <th scope="col" className="pb-1 font-medium">
+            Volumen
+          </th>
+          <th scope="col" className="pb-1 font-medium">
+            Descanso
+          </th>
+          <th scope="col" className="pb-1 font-medium">
+            Índice
+          </th>
+        </tr>
+      </thead>
+      <tbody className="tnum">
+        {rows.map((m) => {
+          const tone = indexTone(m.index);
+          return (
+            <tr key={m.muscle} className="text-right align-top">
+              <th scope="row" className="py-2 text-left font-normal">
+                <span className="block text-body font-medium text-ink">{MUSCLE_LABEL[m.muscle]}</span>
+                <span className="block text-micro text-ink-faint">
+                  {plural(m.current.sets, 'serie')}, {tonnage(m.current.tonnage)}
+                </span>
+              </th>
+              {m.baseline ? (
+                <>
+                  <td className="py-2.5 font-medium">{cell(m.parts.capacity)}</td>
+                  <td className="py-2.5 font-medium">{cell(m.parts.volumeAdjusted)}</td>
+                  <td className="py-2.5">{cell(m.parts.restEffect, true)}</td>
+                </>
+              ) : (
+                <td colSpan={3} className="py-2.5 pl-3 text-micro text-ink-faint">
+                  Primera vez, será la referencia
+                </td>
+              )}
+              <td className={cx('py-2 pl-2', tone.text)}>
+                <span className="block text-body font-semibold">{m.index ?? ''}</span>
+                <span className="block text-micro font-medium">{tone.label}</span>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

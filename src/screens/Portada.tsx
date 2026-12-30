@@ -1,21 +1,24 @@
 import { useMemo } from 'react';
+import { RoutineSwitch } from '../components/RoutineSwitch';
 import { Wordmark } from '../components/Wordmark';
+import { Icon, type IconName } from '../components/icons';
 import { Button, cx } from '../components/ui';
 import { cycleState } from '../lib/actions';
 import { startDemo, stopDemo } from '../lib/demo';
-import { isDemo } from '../lib/storage';
-import { duration, longDate, plural, relativeDay, tonnage } from '../lib/format';
+import { duration, hhmm, longDate, plural, relativeDay, tonnage } from '../lib/format';
 import { haptic } from '../lib/hooks';
 import { sessionStats } from '../lib/metrics';
+import { progressOf } from '../lib/session';
+import { isDemo, sessionsSinceBackup } from '../lib/storage';
 import type { Store } from '../lib/types';
 
+const order = (i: number) => ({ '--i': i }) as React.CSSProperties;
+
 /**
- * Portada: lo primero que se ve al abrir la app.
+ * Lo primero que se ve al abrir la app.
  *
- * No es un panel de control, es un vestíbulo. Dice qué día toca y a dónde se
- * puede ir, y nada más: una sola frase grande en serif, un botón, y las
- * secciones como una lista separada por líneas de un píxel. Las cifras del
- * pie están al final a propósito — son contexto, no la razón de abrir la app.
+ * No es un panel de control, es un vestíbulo: qué día toca, un botón y a dónde
+ * se puede ir. Las cifras van al final a propósito.
  */
 export function Portada({
   store,
@@ -27,214 +30,160 @@ export function Portada({
   onNavigate: (to: string) => void;
 }) {
   const cycle = useMemo(() => cycleState(store), [store]);
-  const active = store.active;
-  const day = cycle.day;
+  const { active, sessions } = store;
+  const { day, lastSession } = cycle;
 
-  const week = useMemo(() => {
+  const { week, total } = useMemo(() => {
     const from = Date.now() - 7 * 86_400_000;
-    const stats = store.sessions.filter((s) => s.start >= from).map(sessionStats);
-    return {
-      count: stats.length,
-      tonnage: stats.reduce((a, b) => a + b.tonnage, 0),
-      time: stats.reduce((a, b) => a + b.durationSec, 0),
-    };
-  }, [store.sessions]);
+    const sum = (list: typeof sessions) =>
+      list.map(sessionStats).reduce((a, b) => ({ tonnage: a.tonnage + b.tonnage, time: a.time + b.durationSec }), {
+        tonnage: 0,
+        time: 0,
+      });
+    const recent = sessions.filter((s) => s.start >= from);
+    return { week: { count: recent.length, ...sum(recent) }, total: { count: sessions.length, ...sum(sessions) } };
+  }, [sessions]);
 
-  const total = useMemo(() => {
-    const stats = store.sessions.map(sessionStats);
-    return { count: stats.length, tonnage: stats.reduce((a, b) => a + b.tonnage, 0) };
-  }, [store.sessions]);
+  const pending = sessionsSinceBackup(store);
+  const backupDue = pending >= store.settings.backupEvery;
 
-  const [firstLine, secondLine] = splitHeading(active ? active.dayName : day.rest ? 'Descanso' : day.name);
+  const [firstLine, secondLine] = splitHeading(active ? active.dayName : day.name);
+  const sets = day.exercises.reduce((a, e) => a + e.plannedSets, 0);
 
-  const destinos = [
-    { to: '/hoy', title: 'Hoy', body: 'El ciclo completo, la semana y la constancia' },
-    { to: '/progreso', title: 'Progreso', body: 'Mapa muscular, kilos por grupo y fuerza' },
-    {
-      to: '/registro',
-      title: 'Registro',
-      body: total.count ? 'Cada serie con su peso, RIR y descanso' : 'Cada serie, cuando empieces a apuntar',
-    },
+  /* El titular grande es el día siguiente, no el de hoy: sin decirlo, un
+     «Descanso» enorme justo después de entrenar se lee como si tocara hoy. */
+  const line = active
+    ? `Empezado a las ${hhmm(active.start)}. Te quedan ${plural(progressOf(active).total - progressOf(active).done, 'serie')}.`
+    : cycle.trainedToday
+      ? `Ya has entrenado hoy. Lo siguiente es el día ${day.index}.`
+      : day.rest
+        ? `Es el día ${day.index} del ciclo. Si prefieres entrenar, puedes elegir otro.`
+        : `Día ${day.index} del ciclo, con ${plural(day.exercises.length, 'ejercicio')} y ${plural(sets, 'serie')}.`;
+
+  const places: { to: string; icon: IconName; title: string; body: string; warn?: boolean }[] = [
+    { to: '/hoy', icon: 'hoy', title: 'Hoy', body: 'El ciclo, la semana y tu constancia' },
+    { to: '/progreso', icon: 'progreso', title: 'Progreso', body: 'Tus músculos en 3D, fuerza y kilos' },
+    { to: '/registro', icon: 'registro', title: 'Registro', body: 'Todas las series, una a una' },
     {
       to: '/historial',
+      icon: 'analisis',
       title: 'Análisis',
-      body: total.count
-        ? `${plural(total.count, 'entreno')} · ${tonnage(total.tonnage)} movidos`
-        : 'Todavía sin entrenos guardados',
+      body: total.count ? `${plural(total.count, 'entreno')}, ${tonnage(total.tonnage)} movidas`.replace('kg movidas', 'kg movidos') : 'Aún sin entrenos guardados',
     },
-    { to: '/rutina', title: 'Rutina', body: `${store.routine.name} · editable ejercicio a ejercicio` },
-    { to: '/ajustes', title: 'Ajustes', body: 'Descansos, avisos y copia de tus datos' },
+    { to: '/rutina', icon: 'rutina', title: 'Rutina', body: 'Días, ejercicios y series de cada rutina' },
+    {
+      to: '/ajustes',
+      icon: 'ajustes',
+      title: 'Ajustes',
+      body: backupDue ? `Toca hacer copia, van ${plural(pending, 'entreno')}` : 'Descansos, aspecto y copia de tus datos',
+      warn: backupDue,
+    },
   ];
 
   return (
-    <div className="flex min-h-[100dvh] flex-col px-6 safe-bottom">
-      <header className="safe-top pb-16 pt-4">
+    <div className="flex min-h-[100dvh] flex-col safe-bottom">
+      <header className="safe-top flex items-center justify-between gap-3 pt-3">
         <Wordmark />
+        <RoutineSwitch store={store} onManage={() => onNavigate('/rutina')} className="min-w-0" />
       </header>
 
-      <main className="stagger flex-1">
-        <p className="text-caption text-ink-muted" style={{ '--i': 0 } as React.CSSProperties}>
+      <div className="stagger flex-1 pt-10">
+        <p className="text-caption text-ink-muted" style={order(0)}>
           {longDate(Date.now())}
         </p>
 
-        <h1
-          className="mt-4 font-display text-display-xl text-ink"
-          style={{ '--i': 1 } as React.CSSProperties}
-        >
+        <h1 className="mt-3 font-display text-display-xl" style={order(1)}>
           {firstLine}
-          {secondLine && (
-            <>
-              <br />
-              <span className="text-ink-muted">{secondLine}</span>
-            </>
-          )}
+          {secondLine && <span className="block text-ink-muted">{secondLine}</span>}
         </h1>
 
-        <p className="mt-5 max-w-sm text-body text-ink-muted" style={{ '--i': 2 } as React.CSSProperties}>
-          {active
-            ? `Entreno en curso desde las ${new Date(active.start).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}. Te quedan ${plural(pendingSets(store), 'serie')} por marcar.`
-            : cycle.trainedToday
-              ? /* El titular grande es el día siguiente, no el de hoy: sin
-                   decirlo, un «Descanso» enorme justo después de entrenar se
-                   lee como si hoy tocara descansar. */
-                `Ya has entrenado hoy. Lo siguiente es el día ${day.index}${day.rest ? ': descanso' : ''}.`
-              : day.rest
-                ? `Día ${day.index} del ciclo. Si prefieres entrenar, elige otro día desde la rutina.`
-              : `Día ${day.index} del ciclo · ${plural(day.exercises.length, 'ejercicio')} · ${plural(
-                  day.exercises.reduce((a, e) => a + e.plannedSets, 0),
-                  'serie',
-                )}`}
+        <p className="mt-4 max-w-sm text-body text-ink-muted" style={order(2)}>
+          {line}
         </p>
 
-        <div className="mt-8 flex flex-wrap gap-2" style={{ '--i': 3 } as React.CSSProperties}>
-          {active ? (
-            <Button variant="primary" size="lg" buzz onClick={() => onNavigate('/entreno')}>
-              Seguir con el entreno
-              <Arrow />
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="lg"
-              buzz
-              onClick={() => (day.rest ? onNavigate('/rutina') : onStart(day.id))}
-            >
-              {day.rest ? 'Elegir un día' : 'Empezar entreno'}
-              <Arrow />
-            </Button>
-          )}
-          {cycle.lastSession && !active && (
-            <Button variant="quiet" size="lg" onClick={() => onNavigate(`/sesion/${cycle.lastSession?.id}`)}>
-              Análisis de {relativeDay(cycle.lastSession.start).toLowerCase()}
+        <div className="mt-7 flex flex-col items-start gap-1.5" style={order(3)}>
+          <Button
+            variant="primary"
+            size="lg"
+            buzz
+            onClick={() => (active ? onNavigate('/entreno') : day.rest ? onNavigate('/rutina') : onStart(day.id))}
+          >
+            {active ? 'Seguir con el entreno' : day.rest ? 'Elegir un día' : 'Empezar entreno'}
+            <Icon name="flecha" className="h-4 w-4" />
+          </Button>
+          {lastSession && !active && (
+            <Button variant="quiet" className="-ml-4" onClick={() => onNavigate(`/sesion/${lastSession.id}`)}>
+              Análisis de {relativeDay(lastSession.start).toLowerCase()}
             </Button>
           )}
         </div>
 
-        {/* Las secciones, como un índice: solo líneas, sin cajas ni iconos. */}
-        <nav className="mt-16 border-t border-line" style={{ '--i': 4 } as React.CSSProperties}>
-          {destinos.map((d) => (
+        <nav className="mt-12 grid gap-0.5" aria-label="Secciones" style={order(4)}>
+          {places.map((d) => (
             <button
               key={d.to}
+              type="button"
               onClick={() => {
                 haptic(8);
                 onNavigate(d.to);
               }}
-              className="group flex w-full items-center gap-4 border-b border-line py-4 text-left transition-colors duration-panel hover:bg-paper"
+              className="pressable group -mx-2 flex items-center gap-4 rounded-lg px-2 py-2.5 text-left hover:bg-sunken active:bg-sunken"
             >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-sunken text-ink-muted transition-colors duration-pop group-hover:bg-paper group-hover:text-accent">
+                <Icon name={d.icon} className="h-[22px] w-[22px]" />
+              </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-body-lg font-medium text-ink transition-colors duration-panel group-hover:text-accent">
-                  {d.title}
-                </span>
-                <span className="mt-0.5 block truncate text-caption text-ink-faint transition-colors duration-panel group-hover:text-ink-muted">
-                {d.body}
+                <span className="block text-title font-semibold text-ink">{d.title}</span>
+                <span className={cx('block truncate text-caption', d.warn ? 'text-warn-ink' : 'text-ink-muted')}>{d.body}</span>
               </span>
-              </span>
-              <Arrow className="text-ink-faint transition-transform duration-panel ease-out group-hover:translate-x-0.5 group-hover:text-ink" />
+              <Icon name="adelante" className="h-3.5 w-3.5 text-ink-faint" />
             </button>
           ))}
         </nav>
-      </main>
 
-      {/* Abajo del todo, apartado del camino normal: una app de seguimiento
-          vacía no se puede juzgar —el mapa sale gris y las gráficas sin
-          línea—, así que hay una forma de verla llena antes de tener datos
-          propios. Los de verdad no se tocan: el ejemplo vive en memoria. */}
-      <section className="mt-16 border-t border-line pt-5" style={{ '--i': 5 } as React.CSSProperties}>
-        {isDemo() ? (
-          <>
-            <p className="text-caption text-ink-muted">
-              Estás viendo un histórico de ejemplo de catorce semanas. Tus datos siguen guardados y sin tocar.
-            </p>
-            <Button className="mt-3" variant="quiet" onClick={() => stopDemo()}>
-              Salir del ejemplo
-            </Button>
-          </>
-        ) : (
-          <>
-            <p className="text-caption text-ink-muted">
-              ¿Quieres ver cómo queda con datos? Carga un histórico de ejemplo y recórrelo entero: mapa
-              muscular, gráficas de fuerza, récords y registro. No se guarda nada.
-            </p>
-            <Button
-              className="mt-3"
-              variant="quiet"
-              onClick={() => {
-                haptic();
+        {/* Una app de seguimiento vacía no se puede juzgar: esto la enseña llena
+            sin tocar lo de verdad, que el ejemplo vive solo en memoria. */}
+        <section className="mt-12 rounded-xl bg-sunken p-5" style={order(5)}>
+          <p className="text-caption text-ink-muted">
+            {isDemo()
+              ? 'Estás viendo catorce semanas de ejemplo. Tus datos siguen guardados y sin tocar.'
+              : 'Puedes ver la app llena con un histórico de ejemplo. No se guarda nada y tus datos no se tocan.'}
+          </p>
+          <Button
+            className="mt-3"
+            size="sm"
+            onClick={() => {
+              haptic();
+              if (isDemo()) stopDemo();
+              else {
                 startDemo();
                 onNavigate('/progreso');
-              }}
-            >
-              Ver la app con datos de ejemplo
-              <Arrow />
-            </Button>
-          </>
-        )}
-      </section>
+              }
+            }}
+          >
+            {isDemo() ? 'Salir del ejemplo' : 'Ver el ejemplo'}
+          </Button>
+        </section>
+      </div>
 
-      <footer className="mt-14 flex items-baseline justify-between gap-4 border-t border-line pb-6 pt-4">
-        <span className="label">Últimos 7 días</span>
-        <span className={cx('tnum text-caption', week.count ? 'text-ink' : 'text-ink-faint')}>
-          {week.count
-            ? `${plural(week.count, 'entreno')} · ${tonnage(week.tonnage)} · ${duration(week.time)}`
-            : 'Sin entrenos esta semana'}
+      <footer className="flex items-baseline justify-between gap-4 pb-5 pt-10 text-caption">
+        <span className="text-ink-muted">Últimos 7 días</span>
+        <span className={cx('tnum text-right', week.count ? 'text-ink' : 'text-ink-muted')}>
+          {week.count ? `${plural(week.count, 'entreno')}, ${tonnage(week.tonnage)}, ${duration(week.time)}` : 'Sin entrenos'}
         </span>
       </footer>
     </div>
   );
 }
 
-/* Palabras con las que una línea no puede terminar: dejar una «y» colgando
-   al final del primer renglón canta mucho a este tamaño. */
+/* Palabras con las que un renglón no puede terminar. */
 const CONNECTORS = new Set(['y', 'e', 'de', 'del', 'la', 'el', 'en', 'con']);
 
-/**
- * Parte el nombre del día en dos renglones equilibrados. En serif a 3,5 rem
- * una línea larga se sale o se encoge; dos cortas se leen de un vistazo.
- */
+/** Parte el nombre del día en dos renglones equilibrados. */
 function splitHeading(text: string): [string, string] {
   const words = text.split(' ');
   if (words.length < 2) return [text, ''];
-
   let cut = Math.ceil(words.length / 2);
   while (cut > 1 && CONNECTORS.has((words[cut - 1] as string).toLowerCase())) cut -= 1;
-
   return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
-}
-
-function pendingSets(store: Store): number {
-  if (!store.active) return 0;
-  let n = 0;
-  for (const ex of store.active.exercises) {
-    if (ex.skipped) continue;
-    n += ex.sets.filter((s) => !s.done).length;
-  }
-  return n;
-}
-
-function Arrow({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" className={cx('h-4 w-4 shrink-0', className)} fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M4 10h11M10.5 5.5L15 10l-4.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
 }

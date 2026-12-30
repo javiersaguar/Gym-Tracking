@@ -1,5 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   addSet,
   patchSet,
@@ -8,614 +7,656 @@ import {
   setPerSide,
   setRest,
   setRir,
+  setSideRest,
   toggleSkip,
   uncompleteSet,
 } from '../lib/actions';
-import { clock } from '../lib/format';
+import { clock, setText, signed } from '../lib/format';
 import { haptic } from '../lib/hooks';
-import { e1RM, setReps } from '../lib/metrics';
-import { isUnilateral } from '../lib/routine';
-import type { Reference } from '../lib/reference';
-import { referenceLabel } from '../lib/reference';
-import { MUSCLE_LABEL, type LoggedExercise, type LoggedSet, type SideEntry } from '../lib/types';
+import { e1RM, setE1RM, setReps } from '../lib/metrics';
+import { fillFrom, refSet, sourceLabel, suggestionFor, type Reference, type RefSet, type Suggestion } from '../lib/reference';
+import { fromClock } from '../lib/rest';
+import { bySides, limbs, sideName, type Side } from '../lib/session';
+import { MUSCLE_LABEL, type LoggedExercise, type LoggedSet, type RestRule, type SideEntry } from '../lib/types';
+import { ExerciseThumb } from './ExerciseThumb';
+import { useGlide } from './Glide';
 import { NumberField } from './NumberField';
-import { Button, Pill, cx } from './ui';
+import { Icon } from './icons';
+import { Button, IconButton, TextButton, ToggleChip, cx } from './ui';
+
+/* ── Casilla ─────────────────────────────────────────────────────────────── */
 
 /**
- * Botón de confirmar la serie.
- *
- * Antes era una casilla con un tic y no se entendía qué hacía. Ahora es un
- * botón con su verbo escrito, del ancho del contenido, y cambia de palabra al
- * marcarse: «Hecha» con el tic relleno. Es el objetivo más pulsado de la app
- * y no puede depender de adivinar qué significa un icono.
+ * La casilla de la serie. Es el botón más pulsado de la app: 48 px de zona
+ * táctil, siempre en el mismo sitio de la fila, esté abierta o cerrada.
  */
-function DoneButton({ done, onToggle }: { done: boolean; onToggle: () => void }) {
+function Tick({
+  state,
+  strong,
+  label,
+  onClick,
+}: {
+  state: 'no' | Side | 'si';
+  /** La que toca ahora. */
+  strong?: boolean;
+  label: string;
+  onClick: () => void;
+}) {
   return (
     <button
-      onClick={onToggle}
-      aria-label={done ? 'Deshacer serie' : 'Marcar serie como hecha'}
-      aria-pressed={done}
-      className={cx(
-        'pressable inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-caption font-medium',
-        'transition-colors duration-press',
-        done
-          ? 'border-accent bg-accent text-paper'
-          : 'border-accent/35 bg-accent-wash text-accent-deep hover:border-accent/60 hover:bg-accent/12',
-      )}
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={state === 'si'}
+      className="pressable grid h-12 w-12 shrink-0 place-items-center"
     >
-      <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2">
-        <motion.path
-          d="M4.6 10.4l3.5 3.5 7.2-8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          initial={false}
-          animate={{ pathLength: done ? 1 : 0.001, opacity: done ? 1 : 0.5 }}
-          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        />
-      </svg>
-      {done ? 'Hecha' : 'Marcar'}
+      <span
+        className={cx(
+          'relative grid h-9 w-9 place-items-center rounded-lg border-2',
+          strong ? 'border-accent bg-accent-wash text-accent' : 'border-line-strong text-ink-faint',
+        )}
+      >
+        {/* Solo invita la que toca: un ✓ en todas las pendientes las hace parecer hechas. */}
+        {strong && <Icon name="hecho" className="h-4 w-4" />}
+        <span
+          aria-hidden
+          data-on={state}
+          className="tick absolute -inset-0.5 grid place-items-center rounded-lg bg-accent text-paper"
+        >
+          <Icon name="hecho" className="h-4 w-4" />
+        </span>
+      </span>
     </button>
   );
 }
 
-/**
- * Selector de repeticiones en la recámara.
- *
- * Con su etiqueta escrita entera —«¿Cuántas te quedaban?»— porque «RIR» a
- * secas no dice nada si no lo tienes en la cabeza. Cinco botones, un toque, y
- * volver a tocar el mismo lo borra.
- */
-const RIR_OPTIONS = [0, 1, 2, 3, 4] as const;
-
-function RirPicker({
-  value,
-  onPick,
-  setNumber,
-  partials,
-  onPartials,
-}: {
-  value: number | null;
-  onPick: (v: number | null) => void;
-  setNumber: number;
-  partials: number | null | undefined;
-  onPartials: (v: number) => void;
-}) {
-  return (
-    <div className="mt-2 rounded-lg border border-line bg-canvas px-2.5 py-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-micro text-ink-muted">
-          RIR <span className="text-ink-faint">· ¿cuántas te quedaban?</span>
-        </span>
-        {value != null && <span className="tnum text-micro font-medium text-accent">{value === 4 ? '4+' : value}</span>}
-      </div>
-      <div
-        className="mt-1.5 flex gap-1"
-        role="group"
-        aria-label={`Repeticiones en recámara de la serie ${setNumber}`}
-      >
-        {RIR_OPTIONS.map((n) => {
-          const active = value === n;
-          return (
-            <button
-              key={n}
-              type="button"
-              aria-pressed={active}
-              aria-label={n === 4 ? '4 o más repeticiones en recámara' : `${n} repeticiones en recámara`}
-              onClick={() => {
-                haptic(8);
-                onPick(active ? null : n);
-              }}
-              className={cx(
-                'pressable h-8 flex-1 rounded-md border text-caption font-medium transition-colors duration-press',
-                active
-                  ? 'border-accent bg-accent text-paper'
-                  : 'border-line bg-paper text-ink-muted hover:border-accent/40 hover:text-ink',
-              )}
-            >
-              {n === 4 ? '4+' : n}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Las parciales van aquí y no en otra tarjeta: son la otra mitad de la
-          misma pregunta —cómo acabó la serie—, y separarlas obligaría a mirar
-          en dos sitios para saberlo. Cuentan media repetición en el tonelaje y
-          no entran en el 1RM: mueven trabajo, pero no demuestran fuerza en el
-          recorrido completo. */}
-      <div className="mt-2 border-t border-line pt-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-micro text-ink-muted">
-            Parciales <span className="text-ink-faint">· tras la última completa</span>
-          </span>
-          {(partials ?? 0) > 0 && <span className="tnum text-micro font-medium text-accent">{partials}</span>}
-        </div>
-        <div
-          className="mt-1.5 flex gap-1"
-          role="group"
-          aria-label={`Repeticiones parciales de la serie ${setNumber}`}
-        >
-          {[0, 1, 2, 3, 4, 5].map((n) => {
-            const active = (partials ?? 0) === n;
-            return (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={active}
-                aria-label={n === 0 ? 'Sin repeticiones parciales' : `${n} repeticiones parciales`}
-                onClick={() => {
-                  haptic(8);
-                  onPartials(n);
-                }}
-                className={cx(
-                  'pressable h-8 flex-1 rounded-md border text-caption font-medium transition-colors duration-press',
-                  active
-                    ? 'border-accent bg-accent text-paper'
-                    : 'border-line bg-paper text-ink-muted hover:border-accent/40 hover:text-ink',
-                )}
-              >
-                {n === 0 ? '–' : n}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
+/* ── Descanso ────────────────────────────────────────────────────────────── */
 
 /**
- * Descanso medido, entre una serie y la siguiente.
+ * El descanso, escrito donde ocurrió y editable.
  *
- * Aparece en cuanto paras el cronómetro y se queda ahí: al mirar la tarjeta
- * después se ve el ritmo real del ejercicio sin abrir nada. Entra con doce
- * píxeles y una curva larga, que es movimiento suficiente para que se note
- * que ha aparecido algo sin robar la atención.
+ * Un descanso mal apuntado no deja un hueco inocente: el análisis lo usa para
+ * separar la mejora real del efecto de haber descansado más. Antes de la
+ * primera serie de un ejercicio incluye esperar a que se libere la máquina,
+ * que es el que más varía, y por eso lleva su nombre.
  */
-function Clock({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" className={cx('h-3 w-3', className)} fill="none" stroke="currentColor" strokeWidth="1.8">
-      <circle cx="10" cy="11" r="6" />
-      <path d="M10 8.2V11l1.8 1.1M8.2 3h3.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-/**
- * El descanso escrito entre dos series, y editable.
- *
- * El cronómetro es lo cómodo cuando uno se acuerda de darle; olvidarse es lo
- * normal. Y un descanso mal apuntado no deja un hueco inocente: es lo que el
- * algoritmo usa para separar la mejora real del efecto del descanso, así que
- * una sola cifra mala tuerce la lectura de la sesión entera. Se toca y se
- * escribe en minutos y segundos.
- *
- * Antes de la primera serie de un ejercicio es el descanso entre ejercicios,
- * que es el que más varía —incluye esperar a que se libere la máquina— y por
- * eso lleva su propia etiqueta en vez de pasar desapercibido.
- */
-function RestDivider({
-  seconds,
-  label,
+function RestLine({
+  set,
+  between,
   onChange,
 }: {
-  seconds: number | null;
-  label?: string;
-  onChange: (next: number | null) => void;
+  set: Pick<LoggedSet, 'restSec' | 'restFrom' | 'restRaw'>;
+  between: string;
+  onChange: (sec: number | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const long = seconds != null && seconds >= 300;
+  const glide = useGlide();
+  const edit = (on: boolean) => {
+    setEditing(on);
+    glide();
+  };
+  const sec = set.restSec;
+  const auto = set.restFrom === 'auto';
 
   if (editing) {
-    const mins = Math.floor((seconds ?? 0) / 60);
-    const secs = (seconds ?? 0) % 60;
+    const mins = Math.floor((sec ?? 0) / 60);
+    const secs = (sec ?? 0) % 60;
     return (
-      <div className="my-1.5 rounded-lg border border-line bg-canvas px-2.5 py-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-micro text-ink-muted">
-            Descanso <span className="text-ink-faint">· {label ?? 'entre series'}</span>
-          </span>
-          <button
-            onClick={() => setEditing(false)}
-            className="pressable rounded-md px-2 py-0.5 text-micro font-medium text-accent transition-colors duration-press hover:bg-accent-wash"
-          >
-            Listo
-          </button>
+      <div className="unfold my-1 rounded-lg border border-line p-3">
+        <p className="mb-2.5 text-caption font-medium text-ink">Descanso {between}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField
+            label="Minutos"
+            noun="minutos de descanso"
+            context={between}
+            value={mins}
+            onChange={(v) => onChange(v * 60 + secs)}
+            max={60}
+            decimals={0}
+          />
+          <NumberField
+            label="Segundos"
+            noun="segundos de descanso"
+            context={between}
+            value={secs}
+            onChange={(v) => onChange(mins * 60 + Math.min(59, v))}
+            step={5}
+            max={59}
+            decimals={0}
+          />
         </div>
-        <div className="mt-1.5 flex items-end gap-2">
-          <label className="min-w-0 flex-1">
-            <span className="label mb-1 block text-center">min</span>
-            <NumberField
-              noun="minutos de descanso"
-              context={label ?? 'entre series'}
-              value={mins}
-              onChange={(v) => onChange(v * 60 + secs)}
-              step={1}
-              max={60}
-              decimals={0}
-            />
-          </label>
-          <label className="min-w-0 flex-1">
-            <span className="label mb-1 block text-center">seg</span>
-            <NumberField
-              noun="segundos de descanso"
-              context={label ?? 'entre series'}
-              value={secs}
-              onChange={(v) => onChange(mins * 60 + Math.min(59, v))}
-              step={5}
-              max={59}
-              decimals={0}
-            />
-          </label>
+        {auto && set.restRaw != null && (
+          <p className="mt-2.5 text-caption text-ink-muted">
+            El reloj marcó {clock(set.restRaw)}. Es tan poco que se cuenta como {clock(sec ?? 0)}.
+          </p>
+        )}
+        <div className="mt-2.5 flex items-center gap-2">
+          <Button size="sm" variant="primary" onClick={() => edit(false)}>
+            Listo
+          </Button>
+          {auto && set.restRaw != null && (
+            <Button size="sm" variant="quiet" onClick={() => onChange(set.restRaw as number)}>
+              Dejar {clock(set.restRaw)}
+            </Button>
+          )}
+          {sec != null && !auto && (
+            <Button size="sm" variant="quiet" onClick={() => onChange(null)}>
+              Quitar
+            </Button>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-      className="flex items-center gap-2 px-1 py-1.5"
+    <button
+      type="button"
+      onClick={() => {
+        haptic(8);
+        edit(true);
+      }}
+      aria-label={sec == null ? `Apuntar el descanso ${between}` : `Corregir el descanso ${between}, ${clock(sec)}`}
+      className={cx(
+        'pressable unfold flex h-9 w-full items-center gap-3 rounded-lg pl-2 text-left text-caption',
+        sec != null && sec >= 300 ? 'text-warn-ink' : 'text-ink-muted',
+      )}
     >
-      <span className="h-px flex-1 bg-line" />
-      <button
-        onClick={() => {
-          haptic(8);
-          setEditing(true);
-        }}
-        aria-label={seconds == null ? `Apuntar el descanso ${label ?? 'entre series'}` : `Corregir el descanso de ${clock(seconds)}`}
-        className={cx(
-          'tnum pressable inline-flex items-center gap-1 rounded-full border px-2 py-[3px] text-micro font-medium transition-colors duration-press',
-          seconds == null
-            ? 'border-dashed border-line-strong bg-canvas text-ink-faint hover:text-ink'
-            : long
-              ? 'border-warn-ink/25 bg-warn-wash text-warn-ink'
-              : 'border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink',
-        )}
-      >
-        <Clock />
-        {label && <span className="font-normal">{label}</span>}
-        {seconds == null ? 'apuntar descanso' : clock(seconds)}
-      </button>
-      <span className="h-px flex-1 bg-line" />
-    </motion.div>
+      <span className="grid w-6 shrink-0 place-items-center">
+        <Icon name="reloj" className="h-3.5 w-3.5" />
+      </span>
+      {sec == null ? (
+        <span className="text-ink-faint">Apuntar descanso</span>
+      ) : (
+        <span className="tnum">
+          {clock(sec)}
+          {auto && ' por defecto'}
+          {between !== 'entre series' && ` ${between}`}
+        </span>
+      )}
+    </button>
   );
+}
+
+/* ── Cómo acabó la serie ─────────────────────────────────────────────────── */
+
+const RIR = [0, 1, 2, 3, 4] as const;
+const PARTIALS = [0, 1, 2, 3, 4, 5] as const;
+
+function Picks({
+  options,
+  value,
+  onPick,
+  label,
+  text,
+}: {
+  options: readonly number[];
+  value: number | null;
+  onPick: (n: number) => void;
+  label: string;
+  text: (n: number) => string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1.5">
+      {options.map((n) => (
+        <button
+          key={n}
+          type="button"
+          aria-pressed={value === n}
+          onClick={() => {
+            haptic(8);
+            onPick(n);
+          }}
+          className={cx(
+            'pressable tnum h-10 rounded-lg text-body font-semibold',
+            value === n ? 'bg-accent text-paper' : 'bg-sunken text-ink-muted hover:text-ink',
+          )}
+        >
+          {text(n)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Repeticiones en la recámara, y las parciales si las hubo. Salen al marcar la
+ * serie, que es cuando se sabe, y se quedan a la vista durante el descanso.
+ */
+function Effort({ set, exIdx, i }: { set: LoggedSet; exIdx: number; i: number }) {
+  const [more, setMore] = useState((set.partials ?? 0) > 0);
+  const glide = useGlide();
+  return (
+    <div className="unfold pb-2 pl-2 pr-1 pt-0.5">
+      <div className="mb-1.5 flex min-h-[1.75rem] items-center justify-between gap-2">
+        <p className="text-caption text-ink-muted">¿Cuántas te quedaban?</p>
+        {!more && (
+          <TextButton
+            onClick={() => {
+              setMore(true);
+              glide();
+            }}
+            icon="mas"
+            className="min-h-0 py-1"
+          >
+            Parciales
+          </TextButton>
+        )}
+      </div>
+      <Picks
+        options={RIR}
+        value={set.rir}
+        onPick={(n) => setRir(exIdx, i, set.rir === n ? null : n)}
+        label={`Repeticiones en recámara de la serie ${i + 1}`}
+        text={(n) => (n === 4 ? '4+' : String(n))}
+      />
+      {more && (
+        <div className="unfold mt-3">
+          <p className="mb-1.5 text-caption text-ink-muted">Repeticiones parciales al final</p>
+          <Picks
+            options={PARTIALS}
+            value={set.partials ?? 0}
+            onPick={(n) => setPartials(exIdx, i, n)}
+            label={`Repeticiones parciales de la serie ${i + 1}`}
+            text={String}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── Serie ───────────────────────────────────────────────────────────────── */
+
+const best = (r: RefSet) => Math.max(e1RM(r.weight, r.reps), r.right ? e1RM(r.right.weight, r.right.reps) : 0);
+
+/** Cómo ha quedado la serie frente a la misma del ciclo anterior. */
+function versus(set: LoggedSet, ref: RefSet | null): { text: string; better: boolean } | null {
+  if (!ref) return null;
+  const kilos = set.weight - ref.weight;
+  /* Si aquella vez solo se apuntó un lado, vale por los dos. */
+  const reps = set.reps - ref.reps + (set.right ? set.right.reps - (ref.right ?? ref).reps : 0);
+  if (!kilos && !reps) return { text: 'igual', better: false };
+  const parts: string[] = [];
+  if (kilos) parts.push(`${signed(kilos)} kg`);
+  if (reps) parts.push(`${signed(reps, 0)} ${Math.abs(reps) === 1 ? 'rep' : 'reps'}`);
+  return { text: parts.join(', '), better: setE1RM(set) > best(ref) };
 }
 
 function SetRow({
+  ex,
+  exIdx,
   set,
-  index,
-  exIdx,
-  exercise,
+  i,
+  sides,
   reference,
-  weightStep,
-  isPr,
-  perSide,
-  onDone,
-  rowRef,
+  suggestion,
+  open,
+  next,
+  justDone,
+  flash,
+  record,
+  step,
+  onOpen,
+  onMark,
+  register,
 }: {
+  ex: LoggedExercise;
+  exIdx: number;
   set: LoggedSet;
-  index: number;
-  exIdx: number;
-  exercise: LoggedExercise;
+  i: number;
+  sides: boolean;
   reference: Reference | null;
-  weightStep: number;
-  isPr: boolean;
-  perSide: boolean;
-  onDone: (setIdx: number) => void;
-  rowRef?: (el: HTMLDivElement | null) => void;
+  suggestion: Suggestion | null;
+  open: boolean;
+  next: boolean;
+  justDone: boolean;
+  flash: boolean;
+  record: boolean;
+  step: number;
+  onOpen: (exIdx: number, setIdx: number | null) => void;
+  onMark: (exIdx: number, setIdx: number, side?: Side) => void;
+  register: (exIdx: number, setIdx: number, el: HTMLElement | null) => void;
 }) {
-  const ref = reference?.sets[index];
-  const [low, high] = exercise.repRange;
-  const inRange = set.reps >= low && set.reps <= high;
+  const { done } = set;
+  const oneByOne = sides && !!ex.sideRest;
+  /* Lo que quedaría escrito al marcarla tal cual está. */
+  const preview = done ? set : fillFrom(set, suggestion, sides);
+  const typed = !done && (setReps(set) > 0 || set.weight > 0 || (set.right?.weight ?? 0) > 0);
+  const known = setReps(preview) > 0;
+  const vs = done ? versus(set, reference?.source === 'hoja' ? null : refSet(reference, i)) : null;
+  const n = i + 1;
 
-  return (
-    <motion.div
-      ref={rowRef}
-      layout="position"
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, height: 0, marginTop: 0 }}
-      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className={cx('rounded-lg px-1 py-2', set.done && 'bg-accent-wash/55', isPr && 'animate-flash-pr')}
-    >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className={cx('text-caption font-medium', set.done ? 'text-accent-deep' : 'text-ink')}>
-          Serie {index + 1}
-          {ref && (
-            <span className="tnum ml-2 font-normal text-ink-faint">
-              antes {String(ref.weight).replace('.', ',')} × {ref.reps}
-            </span>
-          )}
-        </span>
-        <DoneButton
-          done={set.done}
-          onToggle={() => {
-            if (set.done) {
-              haptic(6);
-              uncompleteSet(exIdx, index);
-            } else {
-              onDone(index);
-            }
-          }}
+  const origin =
+    suggestion == null
+      ? 'Sin marca anterior'
+      : suggestion.from === 'serie'
+        ? 'Como la serie anterior'
+        : reference
+          ? sourceLabel(reference)
+          : '';
+
+  const write = (side: Side, patch: Partial<SideEntry>) => {
+    if (side === 'izq') patchSet(exIdx, i, patch);
+    else patchSet(exIdx, i, { right: { weight: set.right?.weight ?? 0, reps: set.right?.reps ?? 0, ...patch } });
+  };
+
+  const fields = (side: Side, prefix: string, context: string) => {
+    const now = side === 'izq' ? set : set.right;
+    const hint = side === 'izq' ? preview : preview.right;
+    return (
+      <>
+        <NumberField
+          label={prefix ? `${prefix}, kg` : 'Kilos'}
+          noun="peso"
+          context={context}
+          value={now?.weight ?? 0}
+          ghost={hint?.weight}
+          onChange={(v) => write(side, { weight: v })}
+          step={step}
+          max={500}
+          tight={oneByOne}
         />
-      </div>
-
-      {perSide ? (
-        /* Dos filas, una por lado. El brazo malo no se arrastra al bueno: cada
-           uno lleva su peso y sus repeticiones, y el tonelaje suma los dos. */
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="w-7 shrink-0" />
-            <div className="flex min-w-0 flex-1 gap-2">
-              <span className="label min-w-0 flex-1 text-center">kg</span>
-              <span className="label min-w-0 flex-1 text-center">reps</span>
-            </div>
-          </div>
-          {(['izq', 'der'] as const).map((side) => {
-            const entry = side === 'izq' ? { weight: set.weight, reps: set.reps } : set.right;
-            const write = (patch: Partial<SideEntry>) =>
-              side === 'izq'
-                ? patchSet(exIdx, index, { ...patch })
-                : patchSet(exIdx, index, {
-                    right: { weight: set.right?.weight ?? set.weight, reps: set.right?.reps ?? 0, ...patch },
-                  });
-            return (
-              <div key={side} className="flex items-center gap-2">
-                <span className="label w-7 shrink-0">{side}</span>
-                <div className="flex min-w-0 flex-1 items-stretch gap-2">
-                  <NumberField
-                    noun="peso"
-                    context={`el lado ${side === 'izq' ? 'izquierdo' : 'derecho'} de la serie ${index + 1}`}
-                    value={entry?.weight ?? 0}
-                    onChange={(v) => write({ weight: v })}
-                    step={weightStep}
-                    max={500}
-                    decimals={1}
-                    placeholder={ref ? String(ref.weight).replace('.', ',') : '0'}
-                  />
-                  <NumberField
-                    noun="repeticiones"
-                    context={`el lado ${side === 'izq' ? 'izquierdo' : 'derecho'} de la serie ${index + 1}`}
-                    value={entry?.reps ?? 0}
-                    onChange={(v) => write({ reps: v })}
-                    step={1}
-                    max={100}
-                    decimals={0}
-                    tone={(entry?.reps ?? 0) > 0 && (entry as SideEntry | null | undefined)
-                      && (entry!.reps >= low && entry!.reps <= high) ? 'accent' : 'default'}
-                    placeholder={ref ? String(ref.reps) : String(low)}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="flex items-stretch gap-2">
-          <label className="min-w-0 flex-1">
-            <span className="label mb-1 block text-center">kg</span>
-            <NumberField
-              noun="peso"
-              context={`la serie ${index + 1}`}
-              value={set.weight}
-              onChange={(v) => patchSet(exIdx, index, { weight: v })}
-              step={weightStep}
-              max={500}
-              decimals={1}
-              placeholder={ref ? String(ref.weight).replace('.', ',') : '0'}
-            />
-          </label>
-          <label className="min-w-0 flex-1">
-            <span className="label mb-1 block text-center">reps</span>
-            <NumberField
-              noun="repeticiones"
-              context={`la serie ${index + 1}`}
-              value={set.reps}
-              onChange={(v) => patchSet(exIdx, index, { reps: v })}
-              step={1}
-              max={100}
-              decimals={0}
-              tone={set.reps > 0 && inRange ? 'accent' : 'default'}
-              placeholder={ref ? String(ref.reps) : String(low)}
-            />
-          </label>
-        </div>
-      )}
-
-      <RirPicker
-        value={set.rir}
-        setNumber={index + 1}
-        onPick={(v) => setRir(exIdx, index, v)}
-        partials={set.partials}
-        onPartials={(v) => setPartials(exIdx, index, v)}
-      />
-    </motion.div>
-  );
-}
-
-export function ExerciseCard({
-  exercise,
-  exIdx,
-  reference,
-  weightStep,
-  prE1RM,
-  onSetDone,
-  registerRow,
-}: {
-  exercise: LoggedExercise;
-  exIdx: number;
-  reference: Reference | null;
-  weightStep: number;
-  /** Mejor 1RM estimado histórico: sirve para marcar la serie que lo bate. */
-  prE1RM: number | null;
-  onSetDone: (exIdx: number, setIdx: number) => void;
-  /** Registra cada fila para poder desplazarse a la siguiente sin marcar. */
-  registerRow?: (exIdx: number, setIdx: number, el: HTMLDivElement | null) => void;
-}) {
-  const [justPr, setJustPr] = useState<string | null>(null);
-  const doneCount = exercise.sets.filter((s) => s.done).length;
-  const complete = doneCount > 0 && doneCount === exercise.sets.length;
-  const refLabel = referenceLabel(reference);
-  const [low, high] = exercise.repRange;
-  /* Lo que diga el catálogo, salvo que se haya tocado el interruptor a mano:
-     cualquier ejercicio se puede hacer a un brazo un día suelto. */
-  const perSide = exercise.perSide ?? isUnilateral(exercise.exerciseId);
-
-  const handleDone = (setIdx: number) => {
-    const set = exercise.sets[setIdx];
-    if (!set) return;
-    if (setReps(set) <= 0) {
-      /* Marcar una serie vacía no confirma nada: se avisa con una vibración
-         doble en vez de guardar un cero que ensucie el tonelaje. */
-      haptic([14, 60, 14]);
-      return;
-    }
-    if (prE1RM != null && prE1RM > 0 && e1RM(set.weight, set.reps) > prE1RM * 1.005) {
-      setJustPr(set.id);
-      setTimeout(() => setJustPr(null), 1200);
-      haptic([16, 50, 16, 50, 24]);
-    } else {
-      haptic(14);
-    }
-    onSetDone(exIdx, setIdx);
+        <NumberField
+          label={prefix ? `${prefix}, reps` : 'Repeticiones'}
+          noun="repeticiones"
+          context={context}
+          value={now?.reps ?? 0}
+          ghost={hint?.reps}
+          onChange={(v) => write(side, { reps: v })}
+          max={100}
+          decimals={0}
+          tight={oneByOne}
+        />
+      </>
+    );
   };
 
   return (
-    <motion.section
-      layout="position"
-      className={cx('card overflow-hidden transition-opacity duration-panel', exercise.skipped && 'opacity-45')}
+    <div
+      data-glide
+      ref={(el) => {
+        register(exIdx, i, el);
+        return () => register(exIdx, i, null);
+      }}
+      className={cx('relative scroll-mb-60 scroll-mt-28 rounded-lg', flash && 'wash')}
     >
-      <header className="flex items-start gap-3 px-4 pb-3 pt-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate text-title font-medium text-ink">{exercise.name}</h3>
-            {complete && !exercise.skipped && (
-              <motion.span
-                initial={{ scale: 0.94, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', bounce: 0.28, duration: 0.34 }}
-              >
-                <Pill tone="accent">Hecho</Pill>
-              </motion.span>
-            )}
-          </div>
-          <p className="mt-1 truncate text-micro text-ink-muted">
-            {exercise.muscles.map((m) => MUSCLE_LABEL[m.muscle]).join(' · ')}
-          </p>
-          <p className="tnum mt-0.5 text-micro text-ink-faint">
-            {low}–{high} repeticiones
-          </p>
-        </div>
-
+      <div className="flex items-center">
         <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`Serie ${n}, ${known ? setText(preview) : 'sin rellenar'}`}
+          onClick={() => onOpen(exIdx, open ? null : i)}
+          className="flex min-h-[3rem] min-w-0 flex-1 items-center gap-3 rounded-lg pl-2 text-left"
+        >
+          <span
+            className={cx(
+              'tnum grid h-6 w-6 shrink-0 place-items-center rounded-full text-micro font-semibold transition-colors duration-pop',
+              next ? 'bg-accent text-paper' : done ? 'text-ink' : 'text-ink-faint',
+            )}
+          >
+            {n}
+          </span>
+          <span className="min-w-0 flex-1 py-1">
+            <span className="flex items-baseline gap-2">
+              <span
+                className={cx(
+                  'tnum truncate',
+                  done || typed ? 'text-title font-semibold text-ink' : 'text-body text-ink-muted',
+                )}
+              >
+                {known ? setText(preview) : typed ? 'Faltan las repeticiones' : 'Apunta kilos y repeticiones'}
+              </span>
+              {vs && (
+                <span className={cx('tnum shrink-0 text-micro font-medium', vs.better ? 'text-good-ink' : 'text-ink-faint')}>
+                  {vs.text}
+                </span>
+              )}
+              {record && <Icon name="trofeo" className="stamp h-3.5 w-3.5 self-center text-accent" />}
+            </span>
+            {open && !done && (
+              <span className="tnum block truncate text-micro text-ink-faint">
+                {origin}
+                {typed && suggestion && `, ${setText(suggestion)}`}
+              </span>
+            )}
+            {done && set.sideRestSec != null && (
+              <span className="tnum block text-micro text-ink-faint">
+                {clock(set.sideRestSec)} entre {limbs(ex)}
+              </span>
+            )}
+          </span>
+          {done && (set.rir != null || (set.partials ?? 0) > 0) && (
+            <span className="tnum shrink-0 pr-1 text-right text-micro text-ink-muted">
+              {set.rir != null && `RIR ${set.rir >= 4 ? '4+' : set.rir}`}
+              {(set.partials ?? 0) > 0 && <span className="block text-ink-faint">+{set.partials} parc.</span>}
+            </span>
+          )}
+        </button>
+
+        {!(oneByOne && open && !done) && (
+          <Tick
+            state={done ? 'si' : (set.sideDone ?? 'no')}
+            strong={next}
+            label={done ? `Desmarcar la serie ${n}` : `Marcar la serie ${n} como hecha`}
+            onClick={() => {
+              if (!done) return onMark(exIdx, i);
+              haptic(6);
+              uncompleteSet(exIdx, i);
+            }}
+          />
+        )}
+      </div>
+
+      {open && (
+        <div className="unfold pb-2 pl-2 pr-1 pt-1">
+          {!sides ? (
+            <div className="grid grid-cols-2 gap-2">{fields('izq', '', `la serie ${n}`)}</div>
+          ) : (
+            <div className="grid grid-cols-1 gap-2">
+              {(['izq', 'der'] as const).map((side) => (
+                <div
+                  key={side}
+                  className={cx('grid items-center gap-2', oneByOne && !done ? 'grid-cols-[1fr_1fr_2.75rem]' : 'grid-cols-2')}
+                >
+                  {fields(side, side === 'izq' ? 'Izq.' : 'Der.', `la serie ${n}, ${sideName(ex, side)}`)}
+                  {oneByOne && !done && (
+                    <Tick
+                      state={set.sideDone === side ? 'si' : 'no'}
+                      strong={next && set.sideDone !== side}
+                      label={`Marcar ${sideName(ex, side)} de la serie ${n}`}
+                      onClick={() => set.sideDone !== side && onMark(exIdx, i, side)}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {done && (justDone || open) && <Effort set={set} exIdx={exIdx} i={i} />}
+    </div>
+  );
+}
+
+/* ── Ejercicio ───────────────────────────────────────────────────────────── */
+
+export type ExerciseCardProps = {
+  ex: LoggedExercise;
+  exIdx: number;
+  reference: Reference | null;
+  /** Mejor 1RM estimado hasta hoy, para señalar la serie que lo bate. */
+  record: number | null;
+  /** Serie abierta con sus campos, si está en este ejercicio. */
+  open: number | null;
+  /** Serie que toca ahora, si está en este ejercicio. */
+  next: number | null;
+  /** La última marcada de todo el entreno, si está en este ejercicio. */
+  justDone: number | null;
+  /** Descanso ya parado y a la espera de que se marque la serie que toca. */
+  waiting: number | null;
+  /** Serie que acaba de batir la marca. */
+  flash: string | null;
+  /** La primera serie del entreno no tiene un descanso delante. */
+  firstSet: boolean;
+  rule: RestRule;
+  step: number;
+  onOpen: (exIdx: number, setIdx: number | null) => void;
+  onMark: (exIdx: number, setIdx: number, side?: Side) => void;
+  onMenu: (exIdx: number) => void;
+  register: (exIdx: number, setIdx: number, el: HTMLElement | null) => void;
+};
+
+/**
+ * Un ejercicio dentro del entreno.
+ *
+ * Todas las series se ven de un vistazo y solo una está abierta con sus
+ * campos: la que toca, o la que se haya tocado para corregirla. Va memorizado
+ * porque en una sesión hay seis o siete, y marcar una serie solo cambia una.
+ */
+export const ExerciseCard = memo(function ExerciseCard({
+  ex,
+  exIdx,
+  reference,
+  record,
+  open,
+  next,
+  justDone,
+  waiting,
+  flash,
+  firstSet,
+  rule,
+  step,
+  onOpen,
+  onMark,
+  onMenu,
+  register,
+}: ExerciseCardProps) {
+  const sides = bySides(ex);
+  const done = ex.sets.filter((s) => s.done).length;
+  const complete = done > 0 && done === ex.sets.length;
+
+  if (ex.skipped) {
+    return (
+      <section data-glide className="flex items-center gap-3 rounded-xl border border-dashed border-line-strong py-2 pl-4 pr-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-body font-medium text-ink-muted">{ex.name}</h2>
+          <p className="text-micro text-ink-faint">Hoy no lo haces. La rutina no cambia.</p>
+        </div>
+        <Button
+          size="sm"
+          variant="quiet"
           onClick={() => {
             haptic(8);
             toggleSkip(exIdx);
           }}
-          className="pressable shrink-0 rounded-md border border-line px-2.5 py-1.5 text-micro font-medium text-ink-faint transition-colors duration-press hover:border-line-strong hover:text-ink"
         >
-          {exercise.skipped ? 'Recuperar' : 'Saltar'}
+          Recuperar
+        </Button>
+      </section>
+    );
+  }
+
+  /* El mejor de hoy, y solo si pasa del de siempre: con el margen que separa
+     un récord de un redondeo. */
+  const top = Math.max(0, ...ex.sets.filter((s) => s.done).map(setE1RM));
+  const beats = record != null && record > 0 && top > record * 1.005;
+  const between = (i: number) => (i === 0 ? 'entre ejercicios' : 'entre series');
+
+  return (
+    <section data-glide aria-label={ex.name} className="card px-3 pb-3 pt-3.5">
+      <header className="flex items-start gap-3 pb-2 pl-1.5">
+        <button type="button" onClick={() => onMenu(exIdx)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
+          <ExerciseThumb id={ex.exerciseId} size="md" play={next} />
+          <span className="min-w-0 flex-1 pt-0.5">
+            <span className="block text-title font-semibold leading-snug text-ink">{ex.name}</span>
+            <span className="mt-1 block text-caption text-ink-muted">
+              {ex.muscles.map((m) => MUSCLE_LABEL[m.muscle]).join(', ')}
+            </span>
+            <span className="tnum mt-0.5 flex items-center gap-1 text-caption text-ink-faint">
+              {complete ? (
+                <span className="flex items-center gap-1 font-medium text-accent-deep">
+                  <Icon name="hecho" className="h-3 w-3" /> Hecho
+                </span>
+              ) : (
+                `De ${ex.repRange[0]} a ${ex.repRange[1]} repeticiones`
+              )}
+            </span>
+          </span>
         </button>
+        <IconButton icon="opciones" label={`Opciones de ${ex.name}`} onClick={() => onMenu(exIdx)} className="-mr-1 -mt-1.5" />
       </header>
 
-      {refLabel && !exercise.skipped && (
-        <div className="mx-4 mb-1 flex items-center gap-2 border-t border-line pt-2">
-          <span className="label">{reference?.source === 'hoja' ? 'De la hoja' : 'Última vez'}</span>
-          <span className="tnum truncate text-micro text-ink-muted">{refLabel}</span>
-        </div>
-      )}
-
-      {!exercise.skipped && (
-        <>
-          <div className="px-3 pb-1">
-            <AnimatePresence initial={false}>
-              {exercise.sets.map((set, i) => (
-                <div key={set.id}>
-                  {/* El descanso va justo donde ocurrió. Antes de la primera
-                      serie es el de entre ejercicios —el de recoger, andar y
-                      esperar a que se libere la máquina—, que es el que más
-                      varía, así que va rotulado en vez de disimulado. */}
-                  <RestDivider
-                    seconds={set.restSec}
-                    label={i === 0 ? 'entre ejercicios' : undefined}
-                    onChange={(next) => setRest(exIdx, i, next)}
-                  />
-                  <SetRow
-                    set={set}
-                    index={i}
-                    exIdx={exIdx}
-                    exercise={exercise}
-                    reference={reference}
-                    weightStep={weightStep}
-                    isPr={justPr === set.id}
-                    perSide={perSide}
-                    onDone={handleDone}
-                    rowRef={registerRow ? (el) => registerRow(exIdx, i, el) : undefined}
-                  />
-                </div>
-              ))}
-            </AnimatePresence>
+      {ex.sets.map((set, i) => {
+        const wait = waiting != null && next === i && set.restSec == null ? fromClock(waiting, rule) : null;
+        const shownRest = wait ?? set;
+        const first = firstSet && i === 0;
+        return (
+          <div key={set.id} data-glide>
+            {!first && (shownRest.restSec != null || set.done) && (
+              <RestLine set={shownRest} between={between(i)} onChange={(sec) => setRest(exIdx, i, sec)} />
+            )}
+            <SetRow
+              ex={ex}
+              exIdx={exIdx}
+              set={set}
+              i={i}
+              sides={sides}
+              reference={reference}
+              suggestion={suggestionFor(ex, i, reference)}
+              open={open === i}
+              next={next === i}
+              justDone={justDone === i}
+              flash={flash === set.id}
+              record={beats && set.done && setE1RM(set) === top}
+              step={step}
+              onOpen={onOpen}
+              onMark={onMark}
+              register={register}
+            />
           </div>
+        );
+      })}
 
-          <div className="flex items-center justify-between gap-3 px-4 pt-1">
-            <span className="text-micro text-ink-faint">
-              {perSide ? 'Cada lado por separado' : 'Un peso para los dos lados'}
-            </span>
-            <button
-              onClick={() => {
-                haptic(8);
-                setPerSide(exIdx, !perSide);
-              }}
-              aria-pressed={perSide}
-              className="pressable rounded-md px-2 py-1 text-micro font-medium text-accent transition-colors duration-press hover:bg-accent-wash"
-            >
-              {perSide ? 'Apuntar a la vez' : 'Apuntar por lados'}
-            </button>
-          </div>
-
-          {/* Quitar afecta a la última serie: es como se piensa («hoy hago una
-              menos»), y evita meter una equis en cada fila. */}
-          <div className="flex gap-2 px-4 pb-4 pt-2">
-            <Button
-              variant="quiet"
-              disabled={exercise.sets.length <= 1}
-              onClick={() => {
-                haptic(8);
-                removeSet(exIdx, exercise.sets.length - 1);
-              }}
-              className="border border-dashed border-line px-3 text-ink-faint hover:border-line-strong hover:text-ink"
-            >
-              <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M4.8 10h10.4" strokeLinecap="round" />
-              </svg>
-              Quitar
-            </Button>
-            <Button
-              variant="quiet"
-              block
-              onClick={() => {
-                haptic(8);
-                addSet(exIdx);
-              }}
-              className="border border-dashed border-line text-ink-faint hover:border-line-strong hover:text-ink"
-            >
-              <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M10 4.8v10.4M4.8 10h10.4" strokeLinecap="round" />
-              </svg>
-              Añadir serie
-            </Button>
-          </div>
-        </>
-      )}
-
-      {exercise.skipped && (
-        <p className="px-4 pb-4 text-caption text-ink-faint">Fuera del entreno de hoy. La rutina no cambia.</p>
-      )}
-    </motion.section>
+      <footer data-glide className="flex flex-wrap items-center gap-1.5 pl-1.5 pt-2">
+        {sides && (
+          <>
+            <ToggleChip on icon="lados" onChange={() => setPerSide(exIdx, false)}>
+              Por lados
+            </ToggleChip>
+            <ToggleChip on={!!ex.sideRest} icon="reloj" onChange={(v) => setSideRest(exIdx, v)}>
+              Descanso entre {limbs(ex)}
+            </ToggleChip>
+          </>
+        )}
+        <Button
+          size="sm"
+          variant="quiet"
+          icon="mas"
+          className="px-2.5"
+          onClick={() => {
+            haptic(8);
+            addSet(exIdx);
+          }}
+        >
+          Serie
+        </Button>
+        <Button
+          size="sm"
+          variant="quiet"
+          icon="menos"
+          className="px-2.5"
+          disabled={ex.sets.length <= 1}
+          aria-label="Quitar la última serie"
+          onClick={() => {
+            haptic(8);
+            removeSet(exIdx, ex.sets.length - 1);
+          }}
+        >
+          Quitar
+        </Button>
+      </footer>
+    </section>
   );
-}
+});

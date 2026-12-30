@@ -13,10 +13,16 @@
  */
 const KEY = 'gym-tracking:timer';
 
+export type Slot = { exIdx: number; setIdx: number };
+
+/** Entre una serie y la siguiente, o entre un brazo y el otro. */
+export type RestKind = 'series' | 'brazos';
+
 export type TimerSnapshot = {
   startedAt: number | null;
+  kind: RestKind;
   /** Qué serie va a rellenar este descanso, para volver a ella. */
-  slot: { exIdx: number; setIdx: number } | null;
+  slot: Slot | null;
   /**
    * Descanso ya medido y a la espera de que se marque la serie siguiente.
    *
@@ -25,10 +31,10 @@ export type TimerSnapshot = {
    * marca al terminarla, medio minuto después. Sin esto, ese descanso —que
    * está medido— se perdería.
    */
-  pending: number | null;
+  pending: { sec: number; kind: RestKind } | null;
 };
 
-const EMPTY: TimerSnapshot = { startedAt: null, slot: null, pending: null };
+const EMPTY: TimerSnapshot = { startedAt: null, kind: 'series', slot: null, pending: null };
 
 let state: TimerSnapshot = load();
 const listeners = new Set<() => void>();
@@ -38,8 +44,14 @@ function load(): TimerSnapshot {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...EMPTY };
-    const p = JSON.parse(raw) as Partial<TimerSnapshot>;
-    return { startedAt: p.startedAt ?? null, slot: p.slot ?? null, pending: p.pending ?? null };
+    const p = JSON.parse(raw) as Partial<Omit<TimerSnapshot, 'pending'>> & { pending?: number | TimerSnapshot['pending'] };
+    return {
+      startedAt: p.startedAt ?? null,
+      kind: p.kind ?? 'series',
+      slot: p.slot ?? null,
+      /* Antes solo había un tipo de descanso y se guardaba el número suelto. */
+      pending: typeof p.pending === 'number' ? { sec: p.pending, kind: 'series' } : (p.pending ?? null),
+    };
   } catch {
     return { ...EMPTY };
   }
@@ -64,24 +76,32 @@ export function subscribeTimer(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-export function startRest(slot: TimerSnapshot['slot'] = null): void {
+export function startRest(slot: Slot | null = null, kind: RestKind = 'series'): void {
   /* Un descanso nuevo invalida el anterior sin consumir: si no se marcó la
      serie, ese tiempo ya no corresponde a nada. */
-  commit({ startedAt: Date.now(), slot, pending: null });
+  commit({ startedAt: Date.now(), kind, slot, pending: null });
 }
 
 export function stopRest(): number {
-  const elapsed = Math.round(elapsedSec());
-  commit({ ...state, startedAt: null, slot: null, pending: elapsed });
-  return elapsed;
+  const sec = Math.round(elapsedSec());
+  commit({ ...state, startedAt: null, slot: null, pending: { sec, kind: state.kind } });
+  return sec;
 }
 
-/** Recoge el descanso parado a mano y lo da por gastado. */
-export function takePending(): number | null {
+/**
+ * El descanso que precede a lo que se acaba de marcar: el que sigue corriendo
+ * o, si se paró a mano con «Listo», el que quedó pendiente. Lo da por gastado.
+ */
+export function takeRest(kind: RestKind): number | null {
+  if (state.startedAt && state.kind === kind) {
+    const sec = Math.round(elapsedSec());
+    commit({ ...EMPTY });
+    return sec;
+  }
   const { pending } = state;
-  if (pending == null) return null;
+  if (pending?.kind !== kind) return null;
   commit({ ...state, pending: null });
-  return pending;
+  return pending.sec;
 }
 
 export function clearTimer(): void {
@@ -91,14 +111,4 @@ export function clearTimer(): void {
 export function elapsedSec(now = Date.now()): number {
   if (!state.startedAt) return 0;
   return Math.max(0, (now - state.startedAt) / 1000);
-}
-
-/** Vibración corta al parar el descanso. Sin sonidos: ya no hay objetivo al
- *  que llegar, así que no hay nada que anunciar. */
-export function buzz(pattern: number | number[] = 12): void {
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    /* sin motor de vibración */
-  }
 }

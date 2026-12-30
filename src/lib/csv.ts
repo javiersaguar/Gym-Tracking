@@ -1,6 +1,7 @@
 import { clock } from './format';
 import { isFilled, setTonnage } from './metrics';
 import { uid } from './actions';
+import { MAIN_ROUTINE } from './routine';
 import type { LoggedExercise, Session, Store } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -37,6 +38,13 @@ const COLUMNS = [
   'tonelaje_kg',
   'sensacion',
   'nota',
+  /* Lo de aquí abajo llegó después. Va al final y se busca por nombre, así que
+     un CSV de antes se sigue leyendo y uno de ahora abre bien en Excel. */
+  'rutina_id',
+  'dia_id',
+  'descanso_origen',
+  'descanso_medido_seg',
+  'descanso_brazos_seg',
 ] as const;
 
 function esc(v: string | number | null | undefined): string {
@@ -85,6 +93,11 @@ export function toCsv(sessions: Session[]): string {
             Math.round(setTonnage(set)),
             s.feel ?? '',
             esc(s.note),
+            esc(s.routineId),
+            esc(s.dayId),
+            set.restFrom ?? '',
+            set.restRaw ?? '',
+            set.sideRestSec ?? '',
           ].join(SEP),
         );
       });
@@ -162,7 +175,10 @@ export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: fal
     if (!session) {
       session = {
         id: get('sesion_id') || uid(),
-        dayId: `d${get('dia_indice') ?? 1}`,
+        routineId: get('rutina_id') || MAIN_ROUTINE,
+        /* Antes el archivo no llevaba el identificador del día, y entonces la
+           posición y el identificador coincidían siempre. */
+        dayId: get('dia_id') || `d${get('dia_indice') ?? 1}`,
         dayIndex: num(get('dia_indice')) || 1,
         dayName: get('dia_nombre') || 'Importado',
         start,
@@ -199,6 +215,9 @@ export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: fal
     }
 
     const at = start;
+    const raw = optNum(get('descanso_medido_seg'));
+    const from = get('descanso_origen');
+    const between = optNum(get('descanso_brazos_seg'));
     const rightW = optNum(get('peso_der_kg'));
     const rightR = optNum(get('repeticiones_der'));
     ex.sets.push({
@@ -211,6 +230,9 @@ export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: fal
       rir: optNum(get('rir')),
       partials: optNum(get('parciales')),
       restSec: optNum(get('descanso_seg')),
+      ...(from === 'auto' || from === 'mano' ? { restFrom: from } : {}),
+      ...(raw != null ? { restRaw: raw } : {}),
+      ...(between != null ? { sideRestSec: between } : {}),
       at,
       done: true,
     });

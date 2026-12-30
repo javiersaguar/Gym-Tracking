@@ -1,23 +1,19 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useState } from 'react';
-import { BottomNav, TopBar } from './components/BottomNav';
-import { Button, DemoBanner, Empty, Toast, UpdateBanner } from './components/ui';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { BottomNav, NAV, TopBar } from './components/BottomNav';
+import { Toaster } from './components/Toaster';
+import { DemoBanner, ErrorBoundary, SaveBanner, UpdateBanner } from './components/banners';
+import { Button, Empty } from './components/ui';
 import { startSession } from './lib/actions';
-import { useRoute, useStore } from './lib/hooks';
+import { cx } from './lib/cx';
 import { stopDemo } from './lib/demo';
+import { useRoute, useStore } from './lib/hooks';
 import { isDemo } from './lib/storage';
-import { Ajustes } from './screens/Ajustes';
-import { Entreno } from './screens/Entreno';
-import { Historial } from './screens/Historial';
+import { applyTheme } from './lib/theme';
 import { Hoy } from './screens/Hoy';
 import { Portada } from './screens/Portada';
-import { Registro } from './screens/Registro';
-import { Progreso } from './screens/Progreso';
-import { Resumen } from './screens/Resumen';
-import { Rutina } from './screens/Rutina';
+import { Ajustes, Entreno, Historial, Progreso, Registro, Resumen, Rutina, arrive, fetchAhead } from './screens/later';
 
-/** Título de la barra superior por ruta. La portada y el entreno tienen la
- *  suya propia y no la usan. */
+/** Título de la barra superior. La portada y el entreno tienen la suya. */
 const TITLES: Record<string, string> = {
   '/hoy': 'Hoy',
   '/progreso': 'Progreso',
@@ -27,16 +23,29 @@ const TITLES: Record<string, string> = {
   '/ajustes': 'Ajustes',
 };
 
+/** Orden de las pantallas de izquierda a derecha y de fuera adentro: lo que
+ *  entra lo hace desde el lado en el que está. */
+function depth(path: string): number {
+  if (path === '/') return -1;
+  const tab = NAV.findIndex((n) => n.path === path);
+  return tab >= 0 ? tab : 10;
+}
+
 export default function App() {
   const store = useStore();
-  const [path, navigate] = useRoute();
-  const [toast, setToast] = useState<string | null>(null);
-  /* Marca la sesión que se acaba de cerrar: el resumen se enseña en tono de
-     celebración y ofrece volver a la portada en vez de al historial. */
+  const [path, navigate] = useRoute(arrive);
+  /* La sesión que se acaba de cerrar: su resumen se enseña como cierre y vuelve
+     a la portada en vez de al historial. */
   const [justFinished, setJustFinished] = useState<string | null>(null);
-
-  const clearToast = useCallback(() => setToast(null), []);
   const goHome = useCallback(() => navigate('/'), [navigate]);
+
+  useEffect(() => applyTheme(store.settings.theme), [store.settings.theme]);
+  useEffect(() => void fetchAhead(), []);
+
+  const previous = useRef({ path, side: 0 });
+  if (previous.current.path !== path) {
+    previous.current = { path, side: Math.sign(depth(path) - depth(previous.current.path)) };
+  }
 
   const start = useCallback(
     (dayId: string) => {
@@ -46,7 +55,7 @@ export default function App() {
     [navigate],
   );
 
-  const sessionMatch = /^\/sesion\/(.+)$/.exec(path);
+  const sessionId = /^\/sesion\/(.+)$/.exec(path)?.[1];
   const isPortada = path === '/';
   const isEntreno = path === '/entreno';
   /* La portada y el entreno ocupan la pantalla entera: una es el vestíbulo y
@@ -54,25 +63,10 @@ export default function App() {
   const bare = isPortada || isEntreno;
 
   const screen = (() => {
-    if (isPortada) {
-      return <Portada store={store} onStart={start} onNavigate={navigate} />;
-    }
+    if (isPortada) return <Portada store={store} onStart={start} onNavigate={navigate} />;
 
     if (isEntreno) {
-      if (!store.active) {
-        return (
-          <Empty
-            title="No hay ningún entreno abierto"
-            body="Vuelve a la portada y elige el día que toca."
-            action={
-              <Button variant="primary" onClick={goHome}>
-                Ir a la portada
-              </Button>
-            }
-          />
-        );
-      }
-      return (
+      return store.active ? (
         <Entreno
           store={store}
           active={store.active}
@@ -82,35 +76,39 @@ export default function App() {
           }}
           onExit={goHome}
         />
-      );
-    }
-
-    if (sessionMatch) {
-      const id = sessionMatch[1] as string;
-      const session = store.sessions.find((s) => s.id === id);
-      if (!session) {
-        return (
+      ) : (
+        <div className="safe-top">
           <Empty
-            title="Esa sesión ya no existe"
-            body="Puede que la hayas borrado desde el historial."
+            title="No hay ningún entreno abierto"
+            body="Vuelve a la portada y elige el día que toca."
             action={
-              <Button variant="outline" onClick={() => navigate('/historial')}>
-                Ver el historial
+              <Button variant="primary" onClick={goHome}>
+                Ir a la portada
               </Button>
             }
           />
-        );
-      }
-      return (
+        </div>
+      );
+    }
+
+    if (sessionId) {
+      const session = store.sessions.find((s) => s.id === sessionId);
+      return session ? (
         <Resumen
           store={store}
           session={session}
-          fresh={justFinished === id}
+          fresh={justFinished === sessionId}
           onNavigate={(to) => {
             setJustFinished(null);
             navigate(to);
           }}
           onDeleted={() => navigate('/historial')}
+        />
+      ) : (
+        <Empty
+          title="Esa sesión ya no existe"
+          body="Puede que la hayas borrado desde el análisis."
+          action={<Button onClick={() => navigate('/historial')}>Ver todas</Button>}
         />
       );
     }
@@ -119,15 +117,15 @@ export default function App() {
       case '/hoy':
         return <Hoy store={store} onStart={start} onResume={() => navigate('/entreno')} onNavigate={navigate} />;
       case '/progreso':
-        return <Progreso store={store} />;
+        return <Progreso store={store} onSession={(id) => navigate(`/sesion/${id}`)} onStart={() => navigate('/hoy')} />;
       case '/registro':
-        return <Registro store={store} onToast={setToast} />;
+        return <Registro store={store} onStart={() => navigate('/hoy')} />;
       case '/historial':
-        return <Historial store={store} onOpen={(id) => navigate(`/sesion/${id}`)} />;
+        return <Historial store={store} onOpen={(id) => navigate(`/sesion/${id}`)} onStart={() => navigate('/hoy')} />;
       case '/rutina':
         return <Rutina store={store} onStart={start} onNavigate={navigate} />;
       case '/ajustes':
-        return <Ajustes store={store} onNavigate={navigate} onToast={setToast} />;
+        return <Ajustes store={store} />;
       default:
         return (
           <Empty
@@ -143,33 +141,35 @@ export default function App() {
     }
   })();
 
-  /* La pantalla de entreno se queda quieta al marcar series: animar la
-     entrada en cada cambio de estado sería mareante. */
-  const transitionKey = isEntreno ? 'entreno' : sessionMatch ? `sesion-${sessionMatch[1]}` : path;
-
   return (
-    <div className="mx-auto min-h-[100dvh] max-w-lg px-6 pb-24">
-      <DemoBanner active={isDemo()} onExit={stopDemo} />
-      {!bare && <TopBar onHome={goHome} title={TITLES[path] ?? (sessionMatch ? 'Análisis' : undefined)} />}
+    <div
+      className={cx('mx-auto min-h-[100dvh] max-w-lg px-5', bare ? '' : 'pb-28')}
+      style={{ '--bottom-bar': isEntreno ? '10.5rem' : isPortada ? '0.5rem' : '4.5rem' } as React.CSSProperties}
+    >
+      {isDemo() && <DemoBanner onExit={stopDemo} />}
+      {!bare && (
+        <TopBar
+          onHome={goHome}
+          title={TITLES[path] ?? (sessionId ? 'Análisis' : undefined)}
+          onSettings={path === '/ajustes' ? undefined : () => navigate('/ajustes')}
+        />
+      )}
+      <SaveBanner />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.main
-          key={transitionKey}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          /* La portada trae sus propios márgenes: aquí se le devuelve el
-             ancho completo que el contenedor le quita. */
-          className={isPortada ? '-mx-6 -mb-24' : undefined}
-        >
-          {screen}
-        </motion.main>
-      </AnimatePresence>
+      <main
+        key={path}
+        className="enter"
+        style={{ '--enter-x': `${previous.current.side * 14}px`, '--enter-y': '0px' } as React.CSSProperties}
+      >
+        <ErrorBoundary resetKey={path}>
+          <Suspense fallback={null}>{screen}</Suspense>
+        </ErrorBoundary>
+      </main>
 
       <BottomNav path={path} onNavigate={navigate} hidden={bare} />
-      <Toast message={toast} onDone={clearToast} />
-      <UpdateBanner />
+      <Toaster />
+      {/* En mitad de un entreno no se ofrece: espera a que lo termines. */}
+      {!isEntreno && <UpdateBanner />}
     </div>
   );
 }

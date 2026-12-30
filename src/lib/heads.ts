@@ -198,8 +198,19 @@ export const EXERCISE_HEADS: Record<string, HeadSplit> = {
     biceps: B(0.55, 0.25, 0.2),
   },
 
+  'curl-barra-z': {
+    /* Hombro neutro y agarre medio supinado: algo más de braquial que con la
+       barra recta, y las dos cabezas del bíceps casi a la par. */
+    biceps: B(0.38, 0.34, 0.28),
+  },
+
   /* ── Empuje ────────────────────────────────────────────────────────────── */
 
+  'press-inclinado-smith': {
+    pecho: { 'pecho.clavicular': 0.55, 'pecho.esternal': 0.38, 'pecho.abdominal': 0.07 },
+    hombro: D(0.75, 0.2, 0.05),
+    triceps: T(0.3, 0.38, 0.32),
+  },
   'press-inclinado': {
     pecho: { 'pecho.clavicular': 0.55, 'pecho.esternal': 0.38, 'pecho.abdominal': 0.07 },
     hombro: D(0.75, 0.2, 0.05),
@@ -222,6 +233,16 @@ export const EXERCISE_HEADS: Record<string, HeadSplit> = {
   },
   'laterales-polea': {
     hombro: D(0.12, 0.8, 0.08),
+  },
+  'laterales-maquina': {
+    /* El brazo va guiado y pegado al plano de la escápula: menos ayuda del
+       anterior que con la polea. */
+    hombro: D(0.1, 0.84, 0.06),
+  },
+  'cruces-polea-banco': {
+    /* Tumbado en el banco el brazo cierra a la altura del pecho. */
+    pecho: { 'pecho.clavicular': 0.32, 'pecho.esternal': 0.53, 'pecho.abdominal': 0.15 },
+    hombro: D(0.8, 0.15, 0.05),
   },
   'cruces-polea-inclinado': {
     /* Cruce de abajo arriba: carga la porción clavicular. */
@@ -251,6 +272,14 @@ export const EXERCISE_HEADS: Record<string, HeadSplit> = {
     /* Rodilla extendida: manda el gastrocnemio. */
     gemelo: { 'gemelo.gastro-lateral': 0.4, 'gemelo.gastro-medial': 0.42, 'gemelo.soleo': 0.18 },
   },
+  'gemelo-maquina': {
+    gemelo: { 'gemelo.gastro-lateral': 0.36, 'gemelo.gastro-medial': 0.38, 'gemelo.soleo': 0.26 },
+  },
+  rumano: {
+    femoral: { 'femoral.biceps': 0.38, 'femoral.semitendinoso': 0.32, 'femoral.semimembranoso': 0.3 },
+    gluteo: { 'gluteo.mayor': 0.85, 'gluteo.medio': 0.12, 'gluteo.menor': 0.03 },
+    espalda: ESPALDA({ 'espalda.erectores': 1 }),
+  },
   'rumano-maquina': {
     femoral: { 'femoral.biceps': 0.4, 'femoral.semitendinoso': 0.32, 'femoral.semimembranoso': 0.28 },
     gluteo: { 'gluteo.mayor': 0.85, 'gluteo.medio': 0.12, 'gluteo.menor': 0.03 },
@@ -279,6 +308,22 @@ export const EXERCISE_HEADS: Record<string, HeadSplit> = {
     },
     gluteo: { 'gluteo.mayor': 0.8, 'gluteo.medio': 0.15, 'gluteo.menor': 0.05 },
     femoral: { 'femoral.biceps': 0.4, 'femoral.semitendinoso': 0.32, 'femoral.semimembranoso': 0.28 },
+  },
+  jaca: {
+    /* Espalda apoyada y tronco recto: la rodilla dobla mucho más que la
+       cadera, así que el cuádriceps se lleva más que en la prensa. */
+    cuadriceps: {
+      'cuadriceps.recto': 0.18,
+      'cuadriceps.vasto-lateral': 0.33,
+      'cuadriceps.vasto-medial': 0.27,
+      'cuadriceps.vasto-intermedio': 0.22,
+    },
+    gluteo: { 'gluteo.mayor': 0.82, 'gluteo.medio': 0.13, 'gluteo.menor': 0.05 },
+  },
+  'curl-femoral': {
+    /* Cadera extendida: el semitendinoso gana peso frente a la versión
+       sentada, donde el bíceps femoral trabaja más estirado. */
+    femoral: { 'femoral.biceps': 0.41, 'femoral.semitendinoso': 0.34, 'femoral.semimembranoso': 0.25 },
   },
   'femoral-sentado': {
     /* Cadera flexionada: el bíceps femoral queda estirado y trabaja más. */

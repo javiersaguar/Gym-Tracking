@@ -1,4 +1,4 @@
-import { cx } from './ui';
+import { cx } from '../lib/cx';
 
 /**
  * Marca de la app. Una barra dibujada con dos discos y un eje, en trazo

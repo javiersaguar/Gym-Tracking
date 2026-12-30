@@ -159,6 +159,12 @@ export function setHeaviest(s: LoggedSet): number {
   return Math.max(s.weight, s.right?.weight ?? 0);
 }
 
+/** El lado que firma la marca de la serie: el que más demostró. */
+export function bestSide(s: LoggedSet): { weight: number; reps: number } {
+  const left = { weight: s.weight, reps: s.reps };
+  return s.right && e1RM(s.right.weight, s.right.reps) > e1RM(s.weight, s.reps) ? s.right : left;
+}
+
 /** El mejor 1RM estimado de la serie: el lado que más demostró. */
 export function setE1RM(s: LoggedSet): number {
   return Math.max(e1RM(s.weight, s.reps), s.right ? e1RM(s.right.weight, s.right.reps) : 0);
@@ -190,12 +196,22 @@ export type ExerciseStats = {
   rirAvg: number | null;
   timeSec: number;
   density: number;
-  /** Suma de lo que cabía esperar de cada serie según su descanso. Es el
-   *  denominador de la atribución. */
-  expectedSum: number;
 };
 
+/* Un ejercicio apuntado no cambia: al tocar una serie se crea otro objeto. Así
+   que lo calculado vale mientras exista, y abrir el histórico no repite la
+   misma cuenta cientos de veces. */
+const cache = new WeakMap<LoggedExercise, ExerciseStats>();
+
 export function exerciseStats(ex: LoggedExercise): ExerciseStats {
+  const known = cache.get(ex);
+  if (known) return known;
+  const stats = computeStats(ex);
+  cache.set(ex, stats);
+  return stats;
+}
+
+function computeStats(ex: LoggedExercise): ExerciseStats {
   const done = ex.sets.filter(isFilled);
   let tonnage = 0;
   let reps = 0;
@@ -204,12 +220,11 @@ export function exerciseStats(ex: LoggedExercise): ExerciseStats {
   let heaviest = 0;
   let capacity = 0;
   let timeSec = 0;
-  let expectedSum = 0;
   const restsMeasured: number[] = [];
   const rirs: number[] = [];
   const rests: (number | null)[] = [];
 
-  done.forEach((s, i) => {
+  for (const s of done) {
     tonnage += setTonnage(s);
     reps += setReps(s);
     heaviest = Math.max(heaviest, setHeaviest(s));
@@ -220,13 +235,11 @@ export function exerciseStats(ex: LoggedExercise): ExerciseStats {
       topSet = s;
     }
     capacity = Math.max(capacity, demonstratedCapacity(s));
-    expectedSum += expectedPerformance(i, s.restSec);
-
-    timeSec += workSeconds(setReps(s)) + (s.restSec ?? 0);
+    timeSec += workSeconds(setReps(s)) + (s.restSec ?? 0) + (s.sideRestSec ?? 0);
     rests.push(s.restSec);
     if (s.restSec != null) restsMeasured.push(s.restSec);
     if (s.rir != null) rirs.push(s.rir);
-  });
+  }
 
   return {
     exerciseId: ex.exerciseId,
@@ -243,17 +256,39 @@ export function exerciseStats(ex: LoggedExercise): ExerciseStats {
     rirAvg: rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null,
     timeSec,
     density: timeSec > 0 ? tonnage / (timeSec / 60) : 0,
-    expectedSum,
   };
 }
 
 /* ── Estadísticas por grupo muscular ─────────────────────────────────────── */
 
+/** A partir de qué parte del ejercicio un músculo es de los que lo hacen. */
+const MAIN_SHARE = 0.4;
+
+/** Se llevan algo de carga, pero solo acompañan: esa serie no es suya. */
+const HOLDS: Record<string, Muscle> = { 'hip-thrust-maquina': 'cuadriceps', prensa: 'femoral' };
+
+/**
+ * Cuántas series le cuenta un ejercicio a un músculo: una entera si es de los
+ * que lo hacen y media si solo ayuda.
+ *
+ * No es el reparto de kilos. Aquel suma 1 por ejercicio y va bien para no
+ * contar el mismo peso dos veces, pero comparado con las series que recomiendan
+ * los estudios siempre diría que te quedas corto. Este es su mismo recuento, el
+ * «fraccionado» de Pelland y otros (Sports Medicine, 2026), que de los tres que
+ * probaron con 67 estudios es el que mejor explica los resultados.
+ */
+export function setCredit(exerciseId: string, muscle: Muscle, share: number): number {
+  if (share >= MAIN_SHARE) return 1;
+  return share <= 0 || HOLDS[exerciseId] === muscle ? 0 : 0.5;
+}
+
 export type MuscleStats = {
   muscle: Muscle;
-  /** Series efectivas: cada serie cuenta según cuánto del ejercicio recae
+  /** Series repartidas: cada una cuenta según cuánto del ejercicio recae
    *  sobre este grupo, no 1 entera para todos los que participan. */
   sets: number;
+  /** Series como las cuentan los estudios. Ver `setCredit`. */
+  credit: number;
   tonnage: number;
   /** Mejor capacidad demostrada entre los ejercicios donde este grupo es el
    *  principal (share ≥ 0,5). Sin ellos no hay dato de fuerza fiable. */
@@ -263,7 +298,6 @@ export type MuscleStats = {
   rirAvg: number | null;
   timeSec: number;
   density: number;
-  expectedSum: number;
 };
 
 export function muscleStats(session: Session): Map<Muscle, MuscleStats> {
@@ -276,13 +310,13 @@ export function muscleStats(session: Session): Map<Muscle, MuscleStats> {
       v = {
         muscle: m,
         sets: 0,
+        credit: 0,
         tonnage: 0,
         capacity: 0,
         intensity: 0,
         rirAvg: null,
         timeSec: 0,
         density: 0,
-        expectedSum: 0,
       };
       out.set(m, v);
     }
@@ -296,9 +330,9 @@ export function muscleStats(session: Session): Map<Muscle, MuscleStats> {
     for (const { muscle, share } of ex.muscles) {
       const v = get(muscle);
       v.sets += st.sets * share;
+      v.credit += st.sets * setCredit(ex.exerciseId, muscle, share);
       v.tonnage += st.tonnage * share;
       v.timeSec += st.timeSec * share;
-      v.expectedSum += st.expectedSum * share;
       if (share >= 0.5) {
         v.capacity = Math.max(v.capacity, st.capacity);
         v.intensity = Math.max(v.intensity, st.topE1RM);
@@ -398,7 +432,7 @@ function median(xs: number[]): number {
   return s.length % 2 ? (s[mid] as number) : (((s[mid - 1] as number) + (s[mid] as number)) / 2);
 }
 
-/** Cuántas sesiones anteriores forman el listón. */
+/** Cuántas veces anteriores forman el listón. */
 export const BASELINE_WINDOW = 3;
 
 /**
@@ -412,11 +446,12 @@ const W = { capacity: 0.55, volume: 0.45 } as const;
 export type MuscleProgress = {
   muscle: Muscle;
   current: MuscleStats;
-  /** null en la primera sesión que toca ese grupo: no hay con qué comparar. */
+  /** null cuando ninguno de sus ejercicios se había hecho antes. */
   index: number | null;
-  baseline: { capacity: number; tonnage: number; expectedSum: number; samples: number } | null;
+  /** Con cuántas veces anteriores se compara, y si fueron este mismo día. */
+  baseline: { samples: number; sameDay: boolean } | null;
   parts: {
-    /** Cambio de fuerza, ya limpio de descanso y con el RIR dentro. */
+    /** Cambio de fuerza, con el RIR dentro. */
     capacity: number | null;
     /** Cambio de volumen tal cual, descanso incluido. */
     volume: number | null;
@@ -433,76 +468,115 @@ function ratio(now: number, base: number): number | null {
 }
 
 /**
+ * Con qué se compara un ejercicio: las últimas veces que se hizo **este mismo
+ * día** en los ciclos anteriores.
+ *
+ * El mismo remo no sale igual el día que va primero que el día que va tercero,
+ * y dos días de pecho con distinto número de series no son comparables. Solo si
+ * este día nunca lo tuvo se miran las últimas veces en cualquier otro.
+ */
+function references(ex: LoggedExercise, dayId: string, history: Session[]) {
+  const same: ExerciseStats[] = [];
+  const any: ExerciseStats[] = [];
+  for (const s of history) {
+    const before = s.exercises.find((e) => e.exerciseId === ex.exerciseId);
+    const stats = before && exerciseStats(before);
+    if (!stats?.sets) continue;
+    if (any.length < BASELINE_WINDOW) any.push(stats);
+    if (s.dayId === dayId && same.push(stats) === BASELINE_WINDOW) break;
+  }
+  if (!any.length) return null;
+  return { stats: same.length ? same : any, sameDay: same.length > 0 };
+}
+
+/** Lo que cabía esperar hoy frente a la otra vez, solo por los descansos. Serie
+ *  contra serie: hacer una más no es haber descansado mejor. */
+function restRatio(now: ExerciseStats, then: ExerciseStats): number {
+  const n = Math.min(now.sets, then.sets);
+  const sum = (st: ExerciseStats) =>
+    st.rests.slice(0, n).reduce((a: number, rest, i) => a + expectedPerformance(i, rest), 0);
+  return sum(now) / sum(then);
+}
+
+/** Cómo ha ido un ejercicio frente a sí mismo. */
+function exerciseChange(ex: LoggedExercise, dayId: string, history: Session[]) {
+  const now = exerciseStats(ex);
+  const ref = now.sets > 0 ? references(ex, dayId, history) : null;
+  if (!ref) return null;
+  /* Otro día puede llevar otra cantidad de series: ahí se compara por serie. */
+  const volume = (st: ExerciseStats) => (ref.sameDay ? st.tonnage : st.tonnage / st.sets);
+  /* Se amortigua según lo cerca del fallo que se llegara: si sobraban
+     repeticiones, el descanso no limitó nada y no hay nada que descontar. */
+  const rest = median(ref.stats.map((then) => restRatio(now, then)));
+  return {
+    capacity: ratio(now.capacity, median(ref.stats.map((st) => st.capacity))),
+    volume: ratio(volume(now), median(ref.stats.map(volume))),
+    rest: 1 + (rest - 1) * fatigueLimited(now.rirAvg),
+    samples: ref.stats.length,
+    sameDay: ref.sameDay,
+  };
+}
+
+/** Media ponderada que se salta los huecos. Null si no queda nada. */
+function weighted(rows: { value: number | null; weight: number }[]): number | null {
+  let num = 0;
+  let den = 0;
+  for (const { value, weight } of rows) {
+    if (value == null || weight <= 0) continue;
+    num += value * weight;
+    den += weight;
+  }
+  return den > 0 ? num / den : null;
+}
+
+/**
  * Compara una sesión contra las anteriores, grupo por grupo, separando lo que
  * explica el descanso de lo que es cambio real.
+ *
+ * Cada ejercicio se compara consigo mismo y luego se juntan por músculo, según
+ * las series que le tocan. Comparar el grupo entero de golpe mezclaba días con
+ * ejercicios distintos: un tríceps que solo entraba de rebote en el press salía
+ * con «−100 % de fuerza» por no haber hecho ese día su extensión.
  *
  * `history` debe venir ordenado de más reciente a más antiguo y **no** incluir
  * la sesión que se está evaluando.
  */
 export function muscleProgress(session: Session, history: Session[]): MuscleProgress[] {
-  const now = muscleStats(session);
-  const prior = history.map((s) => muscleStats(s));
+  const changes = session.exercises
+    .filter((ex) => !ex.skipped)
+    .map((ex) => ({ ex, sets: exerciseStats(ex).sets, change: exerciseChange(ex, session.dayId, history) }));
 
   const out: MuscleProgress[] = [];
-  for (const [muscle, current] of now) {
+  for (const [muscle, current] of muscleStats(session)) {
     if (current.sets < 0.5) continue;
 
-    const samples = prior
-      .map((m) => m.get(muscle))
-      .filter((v): v is MuscleStats => !!v && v.sets >= 0.5)
-      .slice(0, BASELINE_WINDOW);
+    const rows = changes.flatMap(({ ex, sets, change }) => {
+      const share = ex.muscles.find((m) => m.muscle === muscle)?.share ?? 0;
+      return change && share > 0 ? [{ change, share, weight: share * sets }] : [];
+    });
 
-    if (!samples.length) {
-      out.push({
-        muscle,
-        current,
-        index: null,
-        baseline: null,
-        parts: { capacity: null, volume: null, restEffect: null, volumeAdjusted: null },
-      });
-      continue;
-    }
+    /* La fuerza solo la firma un ejercicio en el que el grupo es el principal. */
+    const capacity = weighted(rows.map((r) => ({ value: r.share >= 0.5 ? r.change.capacity : null, weight: r.weight })));
+    const volume = weighted(rows.map((r) => ({ value: r.change.volume, weight: r.weight })));
+    const restEffect = weighted(rows.map((r) => ({ value: r.change.rest, weight: r.weight })));
+    const volumeAdjusted = volume != null && restEffect ? Math.min(3, volume / restEffect) : volume;
 
-    const baseline = {
-      capacity: median(samples.map((s) => s.capacity)),
-      tonnage: median(samples.map((s) => s.tonnage)),
-      expectedSum: median(samples.map((s) => s.expectedSum)),
-      samples: samples.length,
-    };
-
-    const capacityRatio = ratio(current.capacity, baseline.capacity);
-    const volumeRatio = ratio(current.tonnage, baseline.tonnage);
-
-    /* El efecto del descanso: cuánto trabajo cabía esperar hoy frente a lo que
-       cabía esperar en la referencia, dados los descansos de cada día. Se
-       amortigua según lo cerca del fallo que se llegara: si sobraban
-       repeticiones, el descanso no limitó nada y no hay nada que descontar. */
-    const raw = ratio(current.expectedSum, baseline.expectedSum);
-    const damp = fatigueLimited(current.rirAvg);
-    const restEffect = raw != null ? 1 + (raw - 1) * damp : null;
-
-    const volumeAdjusted =
-      volumeRatio != null && restEffect != null && restEffect > 0
-        ? Math.min(3, volumeRatio / restEffect)
-        : volumeRatio;
-
-    let num = 0;
-    let den = 0;
-    if (capacityRatio != null) {
-      num += W.capacity * capacityRatio;
-      den += W.capacity;
-    }
-    if (volumeAdjusted != null) {
-      num += W.volume * volumeAdjusted;
-      den += W.volume;
-    }
+    const index = weighted([
+      { value: capacity, weight: W.capacity },
+      { value: volumeAdjusted, weight: W.volume },
+    ]);
 
     out.push({
       muscle,
       current,
-      index: den > 0 ? Math.round((num / den) * 100) : null,
-      baseline,
-      parts: { capacity: capacityRatio, volume: volumeRatio, restEffect, volumeAdjusted },
+      index: index == null ? null : Math.round(index * 100),
+      baseline: rows.length
+        ? {
+            samples: Math.max(...rows.map((r) => r.change.samples)),
+            sameDay: rows.every((r) => r.change.sameDay),
+          }
+        : null,
+      parts: { capacity, volume, restEffect, volumeAdjusted },
     });
   }
 
@@ -564,7 +638,8 @@ export function attribution(session: Session, history: Session[]): Attribution |
   const realRatio = restRatio > 0 ? totalRatio / restRatio : totalRatio;
 
   const nowRest = sessionStats(session).restAvg;
-  const baseRests = history
+  const sameDay = history.filter((s) => s.dayId === session.dayId);
+  const baseRests = (sameDay.length ? sameDay : history)
     .slice(0, BASELINE_WINDOW)
     .map((s) => sessionStats(s).restAvg)
     .filter((x): x is number => x != null);
@@ -638,11 +713,12 @@ export function prsInSession(
     /* Sin marca previa no hay récord que batir: es simplemente la primera vez. */
     if (!prev) continue;
     if (st.topE1RM > prev.e1rm * 1.005) {
+      const mark = bestSide(st.topSet);
       hits.push({
         exerciseId: ex.exerciseId,
         name: ex.name,
-        weight: st.topSet.weight,
-        reps: st.topSet.reps,
+        weight: mark.weight,
+        reps: mark.reps,
         prev: prev.e1rm,
         e1rm: st.topE1RM,
       });
@@ -686,45 +762,49 @@ export function repMaxTable(sessions: Session[], exerciseId: string): RepRecord[
 
 export type Balance = {
   muscle: Muscle;
+  /** Series de la ventana, contadas con `setCredit`. */
   sets: number;
   tonnage: number;
-  /** Series efectivas por semana dentro de la ventana consultada. */
   setsPerWeek: number;
   sharePct: number;
-  /** Sesiones por semana que han tocado el grupo. */
+  /** Días por semana en los que se ha entrenado el grupo. */
   freqPerWeek: number;
   rirAvg: number | null;
 };
 
-/** Rango semanal de series efectivas que se toma como referencia razonable
- *  de mantenimiento/crecimiento. Sirve para colorear, no para mandar. */
-export const WEEKLY_TARGET: Record<Muscle, [number, number]> = {
-  espalda: [10, 20],
-  pecho: [10, 20],
-  hombro: [8, 18],
-  biceps: [8, 16],
-  triceps: [8, 16],
-  cuadriceps: [8, 18],
-  femoral: [6, 14],
-  gluteo: [6, 14],
-  gemelo: [6, 14],
-  aductor: [4, 10],
-  abdomen: [4, 12],
-};
+/**
+ * Series por semana y músculo que se toman como referencia.
+ *
+ * Unas 10 son el mínimo general para crecer lo posible según la posición
+ * oficial de la IUSCA (Schoenfeld y otros, 2021), y 20 es el tope del rango que
+ * recomienda Baz-Valle (J Hum Kinet, 2022) para gente que ya entrena. Es la
+ * misma para todos porque no hay estudios que den una por músculo.
+ */
+export const WEEKLY_SETS: [number, number] = [10, 20];
+
+/**
+ * Semanas que se han vivido dentro de una ventana. Con dos meses de uso, mirar
+ * el último año y dividir entre 52 diría que casi no entrenas.
+ */
+export function weeksIn(sessions: Session[], days: number, now = Date.now()): number {
+  const first = sessions.reduce((a, s) => Math.min(a, s.start), now);
+  return Math.max(7, Math.min(days, (now - first) / 86_400_000)) / 7;
+}
 
 export function balance(sessions: Session[], days: number, now = Date.now()): Balance[] {
   const from = now - days * 86_400_000;
   const inWindow = sessions.filter((s) => s.start >= from);
-  const weeks = Math.max(days / 7, 1);
+  const weeks = weeksIn(sessions, days, now);
 
   const acc = new Map<Muscle, { sets: number; tonnage: number; days: Set<number>; rirSum: number; rirN: number }>();
   for (const s of inWindow) {
     const dayKey = new Date(s.start).setHours(0, 0, 0, 0);
     for (const [m, st] of muscleStats(s)) {
       const v = acc.get(m) ?? { sets: 0, tonnage: 0, days: new Set<number>(), rirSum: 0, rirN: 0 };
-      v.sets += st.sets;
+      v.sets += st.credit;
       v.tonnage += st.tonnage;
-      if (st.sets >= 0.5) v.days.add(dayKey);
+      /* Ayudar en una sola serie no es haberlo entrenado ese día. */
+      if (st.credit >= 1) v.days.add(dayKey);
       if (st.rirAvg != null) {
         v.rirSum += st.rirAvg;
         v.rirN += 1;
@@ -843,7 +923,8 @@ export function restVsPerformance(sessions: Session[], exerciseId: string): Rest
       const first = done[0];
       if (!first || first.reps <= 0) continue;
       done.forEach((set, i) => {
-        if (i === 0 || set.restSec == null) return;
+        /* Un descanso puesto por la regla no es un dato: nadie lo midió. */
+        if (i === 0 || set.restSec == null || set.restFrom === 'auto') return;
         /* Solo tiene sentido comparar repeticiones a la misma carga. */
         if (Math.abs(set.weight - first.weight) > 0.01) return;
         points.push({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { muscleStates, stateLabel } from './muscleState';
+import { grade, muscleStates, stateLabel } from './muscleState';
 import type { LoggedSet, Session } from './types';
 
 let counter = 0;
@@ -79,6 +79,21 @@ describe('estado por grupo muscular', () => {
   it('siempre expone los cuatro componentes para poder auditar el número', () => {
     const espalda = muscleStates([backSession('a', T0 - DAY)], 28, T0).find((m) => m.muscle === 'espalda');
     expect(espalda?.components.map((c) => c.key)).toEqual(['volumen', 'frecuencia', 'intensidad', 'progreso']);
+  });
+
+  it('un músculo casi sin series no sale bien por ir cerca del fallo', () => {
+    /* Una serie por semana, al fallo: la mitad de la nota la pone el volumen. */
+    const abandonado = [0, 1, 2, 3].map((w) => backSession(`w${w}`, T0 - (w * 7 + 1) * DAY, 1, 0));
+    const espalda = muscleStates(abandonado, 28, T0).find((m) => m.muscle === 'espalda');
+    expect(espalda?.score as number).toBeLessThan(50);
+    expect(espalda?.verdict).toContain('Le faltan series');
+  });
+
+  it('las series ponen la mitad de la nota y lo que no se sabe no cuenta como cero', () => {
+    expect(grade(1, [1, 1, 1])).toBe(100);
+    expect(grade(0.4, [1, 1])).toBe(70);
+    expect(grade(0.4, [1, null])).toBe(70);
+    expect(grade(0.4, [null, null])).toBe(40);
   });
 
   it('traduce la puntuación a una etiqueta legible', () => {

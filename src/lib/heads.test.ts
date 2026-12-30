@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISE_HEADS, HEADS, HEAD_BY_ID, headSplit } from './heads';
-import { CATALOG_IDS, defaultRoutine, makeExercise } from './routine';
+import { CATALOG_IDS, defaultRoutines, makeExercise } from './routine';
 import { MUSCLES } from './types';
 
 /* El reparto por porciones es lo único que hace que el mapa de detalle diga
@@ -78,8 +78,9 @@ describe('cobertura de la rutina y del catálogo', () => {
     expect(missing).toEqual([]);
   });
 
-  it('todos los ejercicios de la rutina declaran su reparto', () => {
-    const missing = defaultRoutine().days.flatMap((d) => d.exercises.flatMap((e) => pending(e.id, e.muscles)));
+  it('todos los ejercicios de las rutinas declaran su reparto', () => {
+    const days = defaultRoutines().flatMap((r) => r.days);
+    const missing = days.flatMap((d) => d.exercises.flatMap((e) => pending(e.id, e.muscles)));
     expect(missing).toEqual([]);
   });
 

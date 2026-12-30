@@ -1,231 +1,228 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { useMemo, useState } from 'react';
-import { Button, Card, Empty, Pill, cx } from '../components/ui';
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { Glide } from '../components/Glide';
+import { download } from '../components/banners';
+import { Icon } from '../components/icons';
+import { Button, Empty, PageTitle, ScaleDots, cx } from '../components/ui';
 import { toCsv } from '../lib/csv';
 import { clock, duration, hhmm, kg, longDate, plural, tonnage } from '../lib/format';
 import { haptic } from '../lib/hooks';
 import { exerciseStats, isFilled, sessionStats } from '../lib/metrics';
+import { limbs } from '../lib/session';
 import { markBackedUp } from '../lib/storage';
+import { toast } from '../lib/toast';
 import type { Session, Store } from '../lib/types';
 
+const plain = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
 /**
- * Registro completo.
- *
- * Todo lo apuntado, serie a serie, sin resumir: ejercicio, peso,
- * repeticiones, RIR y el descanso que la precedió. Es el sitio al que se
- * viene a comprobar un dato concreto, así que prima la densidad de
- * información sobre el aire, al revés que el resto de la app.
+ * Todo lo apuntado, serie a serie y sin resumir. Es el sitio al que se viene a
+ * comprobar un dato concreto, así que aquí prima que quepa.
  */
-export function Registro({ store, onToast }: { store: Store; onToast: (m: string) => void }) {
+export function Registro({ store, onStart }: { store: Store; onStart: () => void }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [touched, setTouched] = useState<{ id: string } | null>(null);
+  const toggle = useCallback((id: string) => {
+    haptic(8);
+    setOpen((now) => (now === id ? null : id));
+    setTouched({ id });
+  }, []);
+  const search = useDeferredValue(query);
 
-  const sessions = useMemo(() => [...store.sessions].sort((a, b) => b.start - a.start), [store.sessions]);
+  const sessions = useMemo(
+    () =>
+      [...store.sessions]
+        .sort((a, b) => b.start - a.start)
+        .map((session) => ({
+          session,
+          text: plain([session.dayName, longDate(session.start), session.note ?? '', ...session.exercises.map((e) => e.name)].join(' ')),
+        })),
+    [store.sessions],
+  );
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return sessions;
-    return sessions.filter(
-      (s) =>
-        s.dayName.toLowerCase().includes(q) ||
-        s.exercises.some((e) => e.name.toLowerCase().includes(q)),
-    );
-  }, [sessions, query]);
+  const shown = useMemo(() => {
+    const words = plain(search).split(/\s+/).filter(Boolean);
+    return sessions.filter((s) => words.every((w) => s.text.includes(w)));
+  }, [sessions, search]);
 
-  const totals = useMemo(() => {
-    let sets = 0;
-    let reps = 0;
-    let tons = 0;
-    for (const s of sessions) {
-      const st = sessionStats(s);
-      sets += st.sets;
-      reps += st.reps;
-      tons += st.tonnage;
-    }
-    return { sets, reps, tons };
-  }, [sessions]);
-
-  const download = () => {
-    const csv = toCsv(store.sessions);
-    /* El BOM es lo que hace que Excel en español abra los acentos bien; sin
-       él, «Jalón» llega como «JalÃ³n». */
-    const blob = new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `gym-tracking-registro-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    markBackedUp();
-    onToast('Registro descargado en CSV');
-  };
+  const totals = useMemo(
+    () =>
+      store.sessions
+        .map(sessionStats)
+        .reduce((a, b) => ({ sets: a.sets + b.sets, reps: a.reps + b.reps, tons: a.tons + b.tonnage }), { sets: 0, reps: 0, tons: 0 }),
+    [store.sessions],
+  );
 
   if (!sessions.length) {
     return (
-      <div className="space-y-8 pb-8">
-        <header>
-          <h1 className="font-display text-display-lg">Registro</h1>
-        </header>
-        <Empty
-          title="Todavía no hay nada apuntado"
-          body="Cada serie que marques queda aquí con su peso, repeticiones, RIR y el descanso que la precedió."
-        />
-      </div>
+      <Empty
+        title="Todavía no hay nada apuntado"
+        body="Cada serie que marques queda aquí con su peso, sus repeticiones, el RIR y el descanso de antes."
+        action={
+          <Button variant="outline" onClick={onStart}>
+            Ver qué toca hoy
+          </Button>
+        }
+      />
     );
   }
 
-  return (
-    <div className="space-y-6 pb-8">
-      <header>
-        <h1 className="font-display text-display-lg">Registro</h1>
-        <p className="tnum mt-3 text-caption text-ink-muted">
-          {plural(sessions.length, 'entreno')} · {plural(Math.round(totals.sets), 'serie')} ·{' '}
-          {totals.reps.toLocaleString('es-ES')} repeticiones · {tonnage(totals.tons)}
-        </p>
-      </header>
+  const save = () => {
+    /* La marca del principio es lo que hace que Excel abra bien los acentos. */
+    download(`\uFEFF${toCsv(store.sessions)}`, `gym-tracking-registro-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
+    markBackedUp();
+    toast('Registro descargado en CSV');
+  };
 
-      <div className="flex gap-2">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar ejercicio o día…"
-          className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-3.5 py-2.5 text-body text-ink outline-none transition duration-200 placeholder:text-ink-faint/70 focus:border-accent/50 focus:ring-4 focus:ring-accent/12"
-        />
-        <Button variant="outline" onClick={download}>
+  return (
+    <Glide still={touched} className="grid grid-cols-1 gap-6">
+      <div data-glide>
+        <PageTitle
+          hint={
+            <span className="tnum">
+              {plural(sessions.length, 'entreno')} con {plural(Math.round(totals.sets), 'serie')} y{' '}
+              {plural(totals.reps, 'repetición', 'repeticiones')}. En total, {tonnage(totals.tons)}.
+            </span>
+          }
+        >
+          Registro
+        </PageTitle>
+      </div>
+
+      <div data-glide className="flex gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Buscar por ejercicio, día o fecha</span>
+          <Icon name="buscar" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ejercicio, día o fecha" className="field pl-10" />
+        </label>
+        <Button icon="descargar" onClick={save} aria-label="Descargar todo en CSV">
           CSV
         </Button>
       </div>
 
-      <ul className="space-y-2">
-        {filtered.map((s) => (
-          <SessionEntry key={s.id} session={s} open={open === s.id} onToggle={() => setOpen(open === s.id ? null : s.id)} />
+      <ul className="grid grid-cols-1 gap-2">
+        {shown.map(({ session }) => (
+          <Entry key={session.id} session={session} open={open === session.id} onToggle={toggle} />
         ))}
       </ul>
-
-      {!filtered.length && <p className="py-10 text-caption text-ink-faint">Nada coincide con esa búsqueda.</p>}
-    </div>
+      {!shown.length && <p className="py-4 text-body text-ink-muted">Nada coincide con «{search.trim()}».</p>}
+    </Glide>
   );
 }
 
-function SessionEntry({
+const Entry = memo(function Entry({
   session,
   open,
   onToggle,
 }: {
   session: Session;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (id: string) => void;
 }) {
-  const stats = sessionStats(session);
-
+  const stats = useMemo(() => sessionStats(session), [session]);
   return (
-    <Card as="li" className="overflow-hidden">
+    <li data-glide={session.id} className={cx('card overflow-hidden', !open && 'lazy-paint [contain-intrinsic-size:auto_96px]')}>
       <button
-        onClick={() => {
-          haptic(8);
-          onToggle();
-        }}
+        type="button"
+        onClick={() => onToggle(session.id)}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 p-4 text-left transition-colors duration-press hover:bg-canvas"
+        className="flex w-full items-center gap-3 p-4 text-left active:bg-sunken"
       >
-        <div className="min-w-0 flex-1">
-          <p className="text-micro text-ink-faint">
-            {longDate(session.start)} · {hhmm(session.start)}
-          </p>
-          <p className="mt-1 truncate text-body font-medium text-ink">{session.dayName}</p>
-          <p className="tnum mt-1 text-micro text-ink-muted">
-            {tonnage(stats.tonnage)} · {plural(stats.sets, 'serie')} · {duration(stats.durationSec)}
-            {stats.restAvg != null && ` · descanso medio ${clock(stats.restAvg)}`}
-          </p>
-        </div>
-        <svg
-          viewBox="0 0 20 20"
-          className={cx(
-            'h-4 w-4 shrink-0 text-ink-faint transition-transform duration-panel ease-out',
-            open && 'rotate-90',
-          )}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        >
-          <path d="M7.5 4.5L13 10l-5.5 5.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <span className="min-w-0 flex-1">
+          <span className="block text-caption text-ink-muted">
+            {longDate(session.start)}, {hhmm(session.start)}
+          </span>
+          <span className="mt-0.5 block truncate text-title font-semibold text-ink">{session.dayName}</span>
+          <span className="tnum mt-0.5 block text-caption text-ink-muted">
+            {tonnage(stats.tonnage)}, {plural(Math.round(stats.sets), 'serie')}, {duration(stats.durationSec)}
+          </span>
+        </span>
+        <Icon
+          name="abajo"
+          className={cx('h-3.5 w-3.5 text-ink-faint transition-transform duration-panel ease-out', open && 'rotate-180')}
+        />
       </button>
+      {open && <Detail session={session} restAvg={stats.restAvg} />}
+    </li>
+  );
+});
 
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-            className="overflow-hidden"
-          >
-            <div className="border-t border-line">
-              {session.exercises.map((ex, i) => {
-                const done = ex.sets.filter(isFilled);
-                if (!done.length) return null;
-                const st = exerciseStats(ex);
-                return (
-                  <div key={`${ex.exerciseId}-${i}`} className="border-b border-line px-4 py-3 last:border-b-0">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <p className="truncate text-caption font-medium text-ink">{ex.name}</p>
-                      <p className="tnum shrink-0 text-micro text-ink-faint">{tonnage(st.tonnage)}</p>
-                    </div>
-
-                    {/* Tabla real: una fila por serie con todo lo apuntado. */}
-                    <table className="mt-2 w-full">
-                      <thead>
-                        <tr className="text-left">
-                          <th className="label w-7 pb-1 font-semibold">#</th>
-                          <th className="label pb-1 font-semibold">Peso</th>
-                          <th className="label pb-1 font-semibold">Reps</th>
-                          <th className="label pb-1 font-semibold">RIR</th>
-                          <th className="label pb-1 text-right font-semibold">Descanso</th>
-                        </tr>
-                      </thead>
-                      <tbody className="tnum text-caption text-ink">
-                        {done.map((set, n) => (
-                          <tr key={set.id} className="border-t border-line-soft">
-                            <td className="py-1 text-ink-faint">{n + 1}</td>
-                            <td className="py-1">
-                              {kg(set.weight)}
-                              {set.right && ` / ${kg(set.right.weight)}`} kg
-                            </td>
-                            <td className="py-1">
-                              {set.reps}
-                              {set.right && ` / ${set.right.reps}`}
-                              {/* Las parciales van pegadas a las repeticiones,
-                                  que es donde se leen: «8+2» es ocho completas
-                                  y dos a medias, no diez. */}
-                              {(set.partials ?? 0) > 0 && (
-                                <span className="text-ink-faint"> +{set.partials}</span>
-                              )}
-                            </td>
-                            <td className="py-1 text-ink-muted">{set.rir ?? '—'}</td>
-                            <td className="py-1 text-right text-ink-muted">
-                              {set.restSec != null ? clock(set.restSec) : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                );
-              })}
-
-              {session.note && (
-                <p className="border-t border-line px-4 py-3 text-caption italic text-ink-muted">«{session.note}»</p>
-              )}
-              {session.feel != null && (
-                <div className="border-t border-line px-4 py-3">
-                  <Pill>Sensación {session.feel} de 5</Pill>
-                </div>
-              )}
+function Detail({ session, restAvg }: { session: Session; restAvg: number | null }) {
+  return (
+    <div data-leave className="unfold grid grid-cols-1 gap-5 px-4 pb-5 pt-1">
+      {session.exercises.map((ex, i) => {
+        const done = ex.sets.filter(isFilled);
+        if (!done.length) return null;
+        const withSides = done.some((s) => s.sideRestSec != null);
+        return (
+          <div key={`${ex.exerciseId}-${i}`}>
+            <div className="flex items-baseline justify-between gap-3 border-b border-line pb-1.5">
+              <h3 className="text-body font-semibold">{ex.name}</h3>
+              <span className="tnum shrink-0 text-caption text-ink-muted">{tonnage(exerciseStats(ex).tonnage)}</span>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </Card>
+            <table className="mt-1 w-full text-caption">
+              <thead>
+                <tr className="text-left text-micro text-ink-faint">
+                  <th scope="col" className="w-9 py-1.5 font-medium">
+                    Serie
+                  </th>
+                  <th scope="col" className="py-1.5 pl-3 font-medium">
+                    Kilos
+                  </th>
+                  <th scope="col" className="py-1.5 font-medium">
+                    Reps
+                  </th>
+                  <th scope="col" className="py-1.5 font-medium">
+                    RIR
+                  </th>
+                  <th scope="col" className="py-1.5 text-right font-medium">
+                    Descanso
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="tnum text-ink">
+                {done.map((set, n) => (
+                  <tr key={set.id}>
+                    <td className="py-1 text-ink-faint">{n + 1}</td>
+                    <td className="py-1 pl-3 font-medium">
+                      {kg(set.weight)}
+                      {set.right && set.right.weight !== set.weight && ` / ${kg(set.right.weight)}`}
+                    </td>
+                    <td className="py-1 font-medium">
+                      {set.reps}
+                      {set.right && ` / ${set.right.reps}`}
+                      {/* «8 +2» son ocho completas y dos a medias, no diez. */}
+                      {(set.partials ?? 0) > 0 && <span className="font-normal text-ink-faint"> +{set.partials}</span>}
+                    </td>
+                    <td className="py-1 text-ink-muted">{set.rir == null ? '' : set.rir >= 4 ? '4+' : set.rir}</td>
+                    <td className="py-1 text-right text-ink-muted">
+                      {set.restSec != null && clock(set.restSec)}
+                      {set.restFrom === 'auto' && <span className="text-ink-faint">*</span>}
+                      {withSides && set.sideRestSec != null && (
+                        <span className="block text-micro text-ink-faint">
+                          {clock(set.sideRestSec)} entre {limbs(ex)}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
+
+      {(session.note || session.feel != null) && (
+        <div className="flex items-start gap-3 rounded-lg bg-sunken p-3.5 text-body text-ink-muted">
+          {session.feel != null && <ScaleDots value={session.feel} className="mt-1.5" />}
+          <p>{session.note ?? `Sensación ${session.feel} de 5`}</p>
+        </div>
+      )}
+      <p className="tnum text-micro text-ink-faint">
+        {restAvg != null && `Descanso medio de ${clock(restAvg)}. `}
+        {session.exercises.some((e) => e.sets.some((s) => s.restFrom === 'auto')) &&
+          'Con asterisco, los que el reloj marcó en menos de un minuto y se cuentan por defecto.'}
+      </p>
+    </div>
   );
 }

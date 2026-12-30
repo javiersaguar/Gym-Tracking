@@ -16,7 +16,9 @@ import {
   restVsPerformance,
   sessionIndex,
   sessionStats,
+  setCredit,
   trendPct,
+  weeksIn,
   workSeconds,
 } from './metrics';
 import type { LoggedExercise, LoggedSet, Session } from './types';
@@ -231,6 +233,57 @@ describe('muscleProgress', () => {
   });
 });
 
+describe('cada ejercicio se compara consigo mismo', () => {
+  const dia = (id: string, dayId: string, start: number, exercises: LoggedExercise[]) => ({
+    ...session(id, start, exercises, 1800),
+    dayId,
+  });
+  const press = (kilos: number) => exercise('press', [set(kilos, 6), set(kilos, 6), set(kilos, 6)], [['pecho', 0.7], ['triceps', 0.3]]);
+  const extension = (kilos: number) => exercise('extension', [set(kilos, 10), set(kilos, 10)], [['triceps', 1]]);
+
+  it('manda el mismo día del ciclo anterior, no la última vez', () => {
+    /* El press cae el día 2, fresco, y el 6, después de otra cosa. */
+    const history = [
+      dia('d6', 'd6', T0 - DAY, [press(50)]),
+      dia('d2', 'd2', T0 - 9 * DAY, [press(60)]),
+    ];
+    const [pecho] = muscleProgress(dia('hoy', 'd2', T0, [press(60)]), history);
+    expect(pecho?.index).toBe(100);
+    expect(pecho?.baseline).toEqual({ samples: 1, sameDay: true });
+  });
+
+  it('si ese día nunca lo tuvo, vale la última vez en cualquier otro', () => {
+    const history = [dia('d6', 'd6', T0 - DAY, [press(50)])];
+    const [pecho] = muscleProgress(dia('hoy', 'd2', T0, [press(55)]), history);
+    expect(pecho?.parts.capacity).toBeCloseTo(1.1, 5);
+    expect(pecho?.baseline?.sameDay).toBe(false);
+  });
+
+  it('un músculo que hoy solo entra de rebote no se hunde', () => {
+    /* La vez anterior hubo press y extensión; hoy solo press. El tríceps ha
+       trabajado menos, pero de su fuerza no se sabe nada. */
+    const history = [dia('d2', 'd2', T0 - 9 * DAY, [press(60), extension(30)])];
+    const triceps = muscleProgress(dia('hoy', 'd2', T0, [press(60)]), history).find((m) => m.muscle === 'triceps');
+    expect(triceps?.parts.capacity).toBeNull();
+    expect(triceps?.index).toBe(100);
+  });
+
+  it('hacer una serie más es volumen, no descanso', () => {
+    const history = [dia('a', 'd1', T0 - 9 * DAY, [exercise('remo', [set(40, 8), set(40, 8)])])];
+    const hoy = dia('hoy', 'd1', T0, [exercise('remo', [set(40, 8), set(40, 8), set(40, 8)])]);
+    const [espalda] = muscleProgress(hoy, history);
+    expect(espalda?.parts.restEffect).toBeCloseTo(1, 5);
+    expect(espalda?.parts.volume).toBeCloseTo(1.5, 5);
+  });
+
+  it('un ejercicio nuevo no cuenta ni a favor ni en contra', () => {
+    const history = [dia('a', 'd2', T0 - 9 * DAY, [press(60)])];
+    const nuevo = exercise('press-smith', [set(20, 6), set(20, 6)], [['pecho', 1]]);
+    const [pecho] = muscleProgress(dia('hoy', 'd2', T0, [press(60), nuevo]), history);
+    expect(pecho?.index).toBe(100);
+  });
+});
+
 describe('sessionIndex', () => {
   it('pondera los grupos por tonelaje, no todos igual', () => {
     const pierna = exercise('prensa', [set(200, 10)], [['cuadriceps', 1]]);
@@ -309,6 +362,43 @@ describe('balance', () => {
 
   it('devuelve todos los grupos aunque estén a cero, para ver los huecos', () => {
     expect(balance([], 30, T0)).toHaveLength(11);
+  });
+
+  it('al que ayuda le cuenta media serie, sin tocar el reparto de kilos', () => {
+    const remo = exercise('remo-t', [set(50, 10), set(50, 10)], [['espalda', 0.8], ['biceps', 0.2]]);
+    const b = balance([session('a', T0 - DAY, [remo])], 30, T0);
+    const [espalda, biceps] = [b.find((x) => x.muscle === 'espalda'), b.find((x) => x.muscle === 'biceps')];
+    expect([espalda?.sets, biceps?.sets]).toEqual([2, 1]);
+    expect(espalda?.tonnage).toBeCloseTo(800, 5);
+    expect(biceps?.tonnage).toBeCloseTo(200, 5);
+  });
+
+  it('con poco histórico divide entre lo vivido y no entre la ventana entera', () => {
+    /* Cuatro series en catorce días de uso son dos por semana, se mire el
+       último mes o el último año. */
+    const two = [
+      session('a', T0 - 14 * DAY, [exercise('remo', [set(40, 8), set(40, 8)])]),
+      session('b', T0 - DAY, [exercise('remo', [set(40, 8), set(40, 8)])]),
+    ];
+    for (const days of [30, 365]) {
+      expect(balance(two, days, T0).find((x) => x.muscle === 'espalda')?.setsPerWeek).toBeCloseTo(2, 5);
+    }
+    expect(weeksIn([], 365, T0)).toBe(1);
+  });
+});
+
+describe('setCredit', () => {
+  it('una serie es entera para quien la hace y media para quien ayuda', () => {
+    expect(setCredit('press-plano-smith', 'pecho', 0.7)).toBe(1);
+    expect(setCredit('press-plano-smith', 'triceps', 0.2)).toBe(0.5);
+    expect(setCredit('rumano', 'femoral', 0.5)).toBe(1);
+    expect(setCredit('rumano', 'gluteo', 0.4)).toBe(1);
+  });
+
+  it('no la cuenta para quien solo acompaña ni para quien no participa', () => {
+    expect(setCredit('prensa', 'femoral', 0.1)).toBe(0);
+    expect(setCredit('hip-thrust-maquina', 'cuadriceps', 0.1)).toBe(0);
+    expect(setCredit('prensa', 'pecho', 0)).toBe(0);
   });
 });
 

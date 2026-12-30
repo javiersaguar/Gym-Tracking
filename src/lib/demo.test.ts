@@ -61,6 +61,13 @@ describe('histórico de ejemplo', () => {
     expect(sinDescanso).toBe(1);
   });
 
+  it('una semana es en el pueblo, y al volver el ciclo sigue donde estaba', () => {
+    const orden = [...sessions].reverse();
+    const fuera = orden.filter((s) => s.routineId === 'pueblo');
+    expect(fuera.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(fuera.map((s) => week(s.start)))).toEqual(new Set([5]));
+  });
+
   it('un ejercicio saltado no lleva series', () => {
     for (const s of sessions) {
       for (const ex of s.exercises) {
@@ -77,7 +84,7 @@ describe('lo que el ejemplo tiene que enseñar', () => {
       .flatMap((s) => s.exercises.filter((e) => e.exerciseId === id).flatMap((e) => e.sets.map((x) => x.weight)));
 
   it('hay progresión: se acaba levantando más que al principio', () => {
-    for (const id of ['prensa', 'press-inclinado', 'remo-t']) {
+    for (const id of ['prensa', 'press-inclinado-smith', 'remo-t']) {
       expect(avg(weightsOf(id, 12, 14)), id).toBeGreaterThan(avg(weightsOf(id, 1, 3)) * 1.08);
     }
   });
@@ -123,7 +130,7 @@ describe('el ejemplo es siempre el mismo', () => {
 
   it('el almacén viene completo y sin aviso de copia pendiente', () => {
     const store = demoStore(T0);
-    expect(store.routine.days.length).toBeGreaterThan(0);
+    expect(store.routines.length).toBe(2);
     expect(store.active).toBeNull();
     expect(store.settings.lastBackupCount).toBe(store.sessions.length);
   });

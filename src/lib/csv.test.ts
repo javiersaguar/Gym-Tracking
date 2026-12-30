@@ -137,3 +137,46 @@ describe('lados y parciales en el CSV', () => {
     expect(set.partials).toBeNull();
   });
 });
+
+describe('lo que se añadió después', () => {
+  const full: Session = {
+    ...session,
+    id: 'pueblo-1',
+    routineId: 'pueblo',
+    dayId: 'p3',
+    dayIndex: 3,
+    exercises: [
+      {
+        ...session.exercises[0]!,
+        sets: [
+          { id: 'a', weight: 20, reps: 10, rir: 1, restSec: null, at: T0, done: true, right: { weight: 20, reps: 9 }, sideRestSec: 35 },
+          { id: 'b', weight: 20, reps: 9, rir: 1, restSec: 180, restFrom: 'auto', restRaw: 6, at: T0, done: true },
+          { id: 'c', weight: 20, reps: 8, rir: 1, restSec: 40, restFrom: 'mano', at: T0, done: true },
+        ],
+      },
+    ],
+  };
+
+  it('la rutina, el día y de dónde sale cada descanso van y vuelven', () => {
+    const back = fromCsv(toCsv([full]));
+    if (!back.ok) throw new Error(back.error);
+    const [s] = back.data.sessions;
+    expect(s).toMatchObject({ routineId: 'pueblo', dayId: 'p3', dayIndex: 3 });
+    const [a, b, c] = s!.exercises[0]!.sets;
+    expect(a).toMatchObject({ right: { weight: 20, reps: 9 }, sideRestSec: 35, restSec: null });
+    expect(b).toMatchObject({ restSec: 180, restFrom: 'auto', restRaw: 6 });
+    expect(c).toMatchObject({ restSec: 40, restFrom: 'mano' });
+    expect(c?.restRaw).toBeUndefined();
+  });
+
+  it('un archivo de antes, sin esas columnas, entra como siempre', () => {
+    const old = toCsv([session])
+      .split('\n')
+      .map((line) => line.split(';').slice(0, -5).join(';'))
+      .join('\n');
+    const back = fromCsv(old);
+    if (!back.ok) throw new Error(back.error);
+    expect(back.data.sessions[0]).toMatchObject({ routineId: 'principal', dayId: 'd1' });
+    expect(back.data.sessions[0]?.exercises[0]?.sets[1]).toMatchObject({ weight: 42.5, reps: 7, restSec: 145 });
+  });
+});

@@ -1,134 +1,152 @@
-import { motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
-import { Empty, Pill, ScaleDots, Segmented, cx } from '../components/ui';
+import { Button, Empty, PageTitle, ScaleDots, Segmented, cx } from '../components/ui';
+import { indexTone } from '../lib/analysis';
 import { duration, plural, relativeDay, tonnage } from '../lib/format';
 import { muscleProgress, sessionIndex, sessionStats } from '../lib/metrics';
-import { MUSCLE_LABEL, type Store } from '../lib/types';
+import { MUSCLE_LABEL, type Muscle, type Session, type Store } from '../lib/types';
 
-type Filter = 'todos' | 'tiron' | 'empuje' | 'pierna';
+const FILTERS = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'tiron', label: 'Tirón' },
+  { value: 'empuje', label: 'Empuje' },
+  { value: 'pierna', label: 'Pierna' },
+  { value: 'brazo', label: 'Brazo' },
+] as const;
+type Filter = (typeof FILTERS)[number]['value'];
 
-export function Historial({ store, onOpen }: { store: Store; onOpen: (id: string) => void }) {
+const TOP: Partial<Record<Muscle, Filter>> = {
+  pecho: 'empuje',
+  espalda: 'tiron',
+  hombro: 'brazo',
+  biceps: 'brazo',
+  triceps: 'brazo',
+};
+
+/** De qué fue el entreno, por el músculo que más trabajó. El nombre del día no
+ *  vale: se puede cambiar, y el mismo sirve para dos rutinas. */
+function kindOf(session: Session, dayShort: string | undefined, top: Muscle | undefined): Filter {
+  const short = (dayShort ?? '').toLowerCase();
+  if (short === 'tirón') return 'tiron';
+  if (short === 'empuje' || short === 'pierna' || short === 'brazo') return short;
+  if (!top) return session.exercises.length ? 'pierna' : 'todos';
+  return TOP[top] ?? 'pierna';
+}
+
+const monthOf = (at: number) => {
+  const raw = new Date(at).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+};
+
+export function Historial({
+  store,
+  onOpen,
+  onStart,
+}: {
+  store: Store;
+  onOpen: (id: string) => void;
+  onStart: () => void;
+}) {
   const [filter, setFilter] = useState<Filter>('todos');
+  const { sessions, routines } = store;
 
   const rows = useMemo(() => {
-    const ordered = [...store.sessions].sort((a, b) => b.start - a.start);
-    return ordered.map((s, i) => {
-      const history = ordered.slice(i + 1);
-      const progress = muscleProgress(s, history);
+    const shorts = new Map(routines.flatMap((r) => r.days.map((d) => [d.id, d.short] as const)));
+    const ordered = [...sessions].sort((a, b) => b.start - a.start);
+    return ordered.map((session, i) => {
+      const progress = muscleProgress(session, ordered.slice(i + 1));
       return {
-        session: s,
-        stats: sessionStats(s),
+        session,
+        stats: sessionStats(session),
         index: sessionIndex(progress),
         muscles: progress.slice(0, 3).map((p) => MUSCLE_LABEL[p.muscle]),
+        kind: kindOf(session, shorts.get(session.dayId), progress[0]?.muscle),
       };
     });
-  }, [store.sessions]);
+  }, [sessions, routines]);
 
-  const filtered = rows.filter((r) => {
-    if (filter === 'todos') return true;
-    const day = store.routine.days.find((d) => d.id === r.session.dayId);
-    const short = (day?.short ?? '').toLowerCase();
-    return filter === 'tiron' ? short === 'tirón' || short === 'brazo' : short === filter;
-  });
+  const months = useMemo(() => {
+    const out: { name: string; rows: typeof rows }[] = [];
+    for (const r of rows) {
+      if (filter !== 'todos' && r.kind !== filter) continue;
+      const name = monthOf(r.session.start);
+      const last = out[out.length - 1];
+      if (last?.name === name) last.rows.push(r);
+      else out.push({ name, rows: [r] });
+    }
+    return out;
+  }, [rows, filter]);
 
-  const totals = useMemo(() => {
-    const stats = store.sessions.map(sessionStats);
-    return {
-      count: store.sessions.length,
-      tonnage: stats.reduce((a, b) => a + b.tonnage, 0),
-      time: stats.reduce((a, b) => a + b.durationSec, 0),
-    };
-  }, [store.sessions]);
-
-  if (!store.sessions.length) {
+  if (!rows.length) {
     return (
       <Empty
         title="Sin entrenos guardados"
-        body="Cada sesión que cierres queda aquí con su análisis: índice, récords y el reparto entre descanso y mejora real."
+        body="Cada sesión que termines queda aquí con su análisis: cómo ha ido frente a tu media, los récords y qué hacer la próxima vez."
+        action={
+          <Button variant="outline" onClick={onStart}>
+            Ver qué toca hoy
+          </Button>
+        }
       />
     );
   }
 
+  const time = rows.reduce((a, r) => a + r.stats.durationSec, 0);
+  const moved = rows.reduce((a, r) => a + r.stats.tonnage, 0);
+
   return (
-    <div className="space-y-8 pb-8">
-      <header>
-        <h1 className="font-display text-display-lg">Análisis</h1>
-        <p className="tnum mt-3 text-caption text-ink-muted">
-          {plural(totals.count, 'entreno')} · {tonnage(totals.tonnage)} movidos · {duration(totals.time)} de gimnasio
-        </p>
-      </header>
+    <div className="grid grid-cols-1 gap-6">
+      <PageTitle
+        hint={
+          <span className="tnum">
+            {plural(rows.length, 'entreno')}, {tonnage(moved)} movidos en {duration(time)} de gimnasio.
+          </span>
+        }
+      >
+        Análisis
+      </PageTitle>
 
-      <Segmented
-        className="w-full"
-        options={[
-          { value: 'todos', label: 'Todos' },
-          { value: 'tiron', label: 'Tirón' },
-          { value: 'empuje', label: 'Empuje' },
-          { value: 'pierna', label: 'Pierna' },
-        ]}
-        value={filter}
-        onChange={setFilter}
-      />
+      <Segmented options={FILTERS} value={filter} onChange={setFilter} label="Tipo de entreno" />
 
-      {/* Lista, no pila de tarjetas: una línea de un píxel separa mejor que
-          diez cajas iguales, y deja que las cifras sean lo que destaque. */}
-      <ul className="border-t border-line">
-        {filtered.map((r, i) => (
-          <motion.li
-            key={r.session.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: Math.min(i, 8) * 0.04, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <button
-              onClick={() => onOpen(r.session.id)}
-              className="group flex w-full items-center gap-4 border-b border-line py-4 text-left transition-colors duration-press hover:bg-paper"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-micro text-ink-faint">
-                    {relativeDay(r.session.start)} · Día {r.session.dayIndex}
-                  </span>
-                  {r.session.feel != null && <ScaleDots value={r.session.feel} />}
-                </div>
-                <p className="mt-1 truncate text-body-lg font-medium text-ink transition-colors duration-panel group-hover:text-accent">
-                  {r.session.dayName}
-                </p>
-                <p className="tnum mt-1 truncate text-micro text-ink-muted">
-                  {tonnage(r.stats.tonnage)} · {plural(r.stats.sets, 'serie')} · {duration(r.stats.durationSec)}
-                </p>
-                {r.muscles.length > 0 && (
-                  <p className="mt-0.5 truncate text-micro text-ink-faint">{r.muscles.join(' · ')}</p>
-                )}
-              </div>
-
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
-                {r.index != null ? (
-                  <>
-                    <span
-                      className={cx(
-                        'tnum text-figure-lg font-medium',
-                        r.index >= 106 ? 'text-good-ink' : r.index < 94 ? 'text-warn-ink' : 'text-ink',
-                      )}
+      <div key={filter} className="swap grid grid-cols-1 gap-8">
+        {months.map((m) => (
+          <section key={m.name} className="lazy-paint">
+            <h2 className="mb-1 text-caption font-semibold text-ink-muted">{m.name}</h2>
+            <ul>
+              {m.rows.map((r) => {
+                const tone = indexTone(r.index);
+                return (
+                  <li key={r.session.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(r.session.id)}
+                      className="pressable -mx-2 flex w-[calc(100%+1rem)] items-center gap-4 rounded-lg px-2 py-3 text-left hover:bg-sunken active:bg-sunken"
                     >
-                      {r.index}
-                    </span>
-                    <Pill tone={r.index >= 106 ? 'good' : r.index < 94 ? 'warn' : 'neutral'}>
-                      {r.index >= 106 ? 'Por encima' : r.index < 94 ? 'Por debajo' : 'En línea'}
-                    </Pill>
-                  </>
-                ) : (
-                  <Pill>Referencia</Pill>
-                )}
-              </div>
-            </button>
-          </motion.li>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2 text-caption text-ink-muted">
+                          {relativeDay(r.session.start)}
+                          {r.session.feel != null && <ScaleDots value={r.session.feel} />}
+                        </span>
+                        <span className="mt-0.5 block truncate text-title font-semibold text-ink">{r.session.dayName}</span>
+                        <span className="tnum mt-0.5 block truncate text-caption text-ink-muted">
+                          {tonnage(r.stats.tonnage)}, {plural(Math.round(r.stats.sets), 'serie')}, {duration(r.stats.durationSec)}
+                        </span>
+                        {r.muscles.length > 0 && (
+                          <span className="block truncate text-caption text-ink-faint">{r.muscles.join(', ')}</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-right">
+                        {r.index != null && <span className={cx('tnum block text-figure-lg font-semibold', tone.text)}>{r.index}</span>}
+                        <span className={cx('block text-micro font-medium', tone.text)}>{tone.label}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         ))}
-      </ul>
-
-      {!filtered.length && (
-        <p className="py-10 text-caption text-ink-faint">Ningún entreno de ese tipo todavía.</p>
-      )}
+        {!months.length && <p className="py-6 text-body text-ink-muted">Todavía no has hecho ninguno de este tipo.</p>}
+      </div>
     </div>
   );
 }

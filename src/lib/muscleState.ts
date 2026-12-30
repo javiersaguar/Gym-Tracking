@@ -1,4 +1,5 @@
-import { balance, muscleProgress, WEEKLY_TARGET, type Balance } from './metrics';
+import { kg } from './format';
+import { balance, muscleProgress, WEEKLY_SETS, type Balance } from './metrics';
 import { MUSCLE_LABEL, MUSCLES, type Muscle, type Session } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -11,13 +12,16 @@ import { MUSCLE_LABEL, MUSCLES, type Muscle, type Session } from './types';
  * Cuatro componentes, cada uno de 0 a 1, y siempre visibles por separado para
  * que el número compuesto no haya que creérselo a ciegas:
  *
- *   VOLUMEN     series efectivas por semana frente a la franja de referencia
- *   FRECUENCIA  cuántos días por semana se toca el grupo (dos es el ideal)
- *   INTENSIDAD  RIR medio: acercarse al fallo sin pasarse de largo
+ *   VOLUMEN     series por semana frente a la franja publicada (`WEEKLY_SETS`)
+ *   FRECUENCIA  días por semana en los que se entrena el grupo
+ *   INTENSIDAD  RIR medio: cuanto más cerca del fallo, más crece (Robinson y
+ *               otros, Sports Medicine, 2024)
  *   PROGRESO    índice de las últimas sesiones de ese grupo
  *
- * Ninguno es una verdad absoluta; son referencias razonables. Por eso el mapa
- * enseña el desglose y no solo el color.
+ * El volumen pone la mitad de la nota y los otros tres se reparten el resto. A
+ * partes iguales, un músculo con una serie por semana salía «aceptable» solo
+ * por ir cerca del fallo. Los límites de cada uno salen de estudios; el reparto
+ * es criterio de la app, y por eso el mapa enseña el desglose y no solo el color.
  * ──────────────────────────────────────────────────────────────────────── */
 
 export type Component = {
@@ -41,21 +45,32 @@ export type MuscleState = {
   sets: number;
 };
 
-/** Días por semana a los que se aspira por grupo. Dos sesiones reparten mejor
- *  el mismo volumen que una sola atracón. */
+/** Al menos dos días por semana para crecer lo posible (Schoenfeld y otros,
+ *  Sports Medicine, 2016). A igualdad de series importa poco (Schoenfeld, Grgic
+ *  y Krieger, J Sports Sci, 2019), y por eso pesa mucho menos que el volumen. */
 const IDEAL_FREQ = 2;
 
-/** Ventana de RIR que se considera trabajo efectivo: ni sobrado ni al fallo
- *  en todas las series. */
-const RIR_LOW = 0;
+/** Con tres repeticiones o menos en la recámara, el esfuerzo cuenta entero. */
 const RIR_HIGH = 3;
+
+/** Lo que pone el volumen en la nota. */
+const VOLUME_SHARE = 0.5;
+
+/** De 0 a 100. Lo que no tiene dato no cuenta como cero: su parte pasa a los
+ *  que sí lo tienen. */
+export function grade(volume: number, others: (number | null)[]): number {
+  const known = others.filter((x): x is number => x != null);
+  if (!known.length) return Math.round(volume * 100);
+  const mean = known.reduce((a, b) => a + b, 0) / known.length;
+  return Math.round((volume * VOLUME_SHARE + mean * (1 - VOLUME_SHARE)) * 100);
+}
 
 function clamp01(x: number): number {
   return Math.max(0, Math.min(1, x));
 }
 
 /** Puntúa una cantidad frente a una franja: 1 dentro, y cae al alejarse. */
-function bandScore(value: number, [low, high]: [number, number]): number {
+export function bandScore(value: number, [low, high]: [number, number]): number {
   if (value <= 0) return 0;
   if (value >= low && value <= high) return 1;
   if (value < low) return clamp01(value / low);
@@ -64,13 +79,17 @@ function bandScore(value: number, [low, high]: [number, number]): number {
   return clamp01(1 - (value - high) / (high * 1.5));
 }
 
+export const freqScore = (perWeek: number) => clamp01(perWeek / IDEAL_FREQ);
+
+/** Null si no se ha apuntado ningún RIR: no se sabe, que no es lo mismo que mal. */
+export const effortScore = (rir: number | null) => (rir == null ? null : clamp01(RIR_HIGH + 1 - rir));
+
 function volumeComponent(b: Balance): Component {
-  const target = WEEKLY_TARGET[b.muscle];
   return {
     key: 'volumen',
     label: 'Volumen',
-    score: b.setsPerWeek > 0 ? bandScore(b.setsPerWeek, target) : 0,
-    detail: `${b.setsPerWeek.toFixed(1)} de ${target[0]}–${target[1]} series/sem`,
+    score: bandScore(b.setsPerWeek, WEEKLY_SETS),
+    detail: `${kg(b.setsPerWeek)} series por semana`,
   };
 }
 
@@ -78,20 +97,17 @@ function frequencyComponent(b: Balance): Component {
   return {
     key: 'frecuencia',
     label: 'Frecuencia',
-    score: b.freqPerWeek > 0 ? clamp01(b.freqPerWeek / IDEAL_FREQ) : 0,
-    detail: `${b.freqPerWeek.toFixed(1)} días/sem`,
+    score: freqScore(b.freqPerWeek),
+    detail: `${kg(b.freqPerWeek)} días por semana`,
   };
 }
 
 function intensityComponent(b: Balance): Component {
-  if (b.rirAvg == null) {
-    return { key: 'intensidad', label: 'Intensidad', score: null, detail: 'sin RIR apuntado' };
-  }
   return {
     key: 'intensidad',
     label: 'Intensidad',
-    score: bandScore(RIR_HIGH + 1 - b.rirAvg, [RIR_HIGH + 1 - RIR_HIGH, RIR_HIGH + 1 - RIR_LOW]),
-    detail: `RIR ${b.rirAvg.toFixed(1)} de media`,
+    score: effortScore(b.rirAvg),
+    detail: b.rirAvg == null ? 'sin RIR apuntado' : `RIR ${kg(b.rirAvg)} de media`,
   };
 }
 
@@ -109,21 +125,26 @@ function progressComponent(index: number | null): Component {
   };
 }
 
-function verdictFor(components: Component[], score: number | null): string {
+function verdictFor(components: Component[], score: number | null, setsPerWeek: number): string {
   if (score == null) return 'Sin trabajo en este periodo.';
 
+  /* La que más nota quita, no la más baja: un progreso flojo resta menos que
+     un volumen a medias. */
   const weakest = components
     .filter((c): c is Component & { score: number } => c.score != null)
-    .sort((a, b) => a.score - b.score)[0];
+    .map((c) => ({ key: c.key, lost: (1 - c.score) * (c.key === 'volumen' ? 3 : 1) }))
+    .sort((a, b) => b.lost - a.lost)[0];
 
   if (!weakest) return 'Faltan datos para opinar.';
   if (score >= 75) return 'Bien cubierto.';
 
   switch (weakest.key) {
     case 'volumen':
-      return 'Le faltan series a la semana.';
+      return setsPerWeek > WEEKLY_SETS[1]
+        ? `Pasa de ${WEEKLY_SETS[1]} series por semana: las de más ya no suelen sumar.`
+        : `Le faltan series: lo recomendado empieza en ${WEEKLY_SETS[0]} por semana.`;
     case 'frecuencia':
-      return 'Mucho en un día: reparte en dos sesiones.';
+      return 'Lo entrenas menos de dos veces por semana.';
     case 'intensidad':
       return 'Te sobran repeticiones en la recámara: aprieta más.';
     case 'progreso':
@@ -168,18 +189,14 @@ export function muscleStates(sessions: Session[], days: number, now = Date.now()
       progressComponent(idx),
     ];
 
-    /* Los componentes sin dato no cuentan como cero: se reparte su peso entre
-       los que sí hay, igual que en el índice de sesión. */
-    const scored = components.filter((c): c is Component & { score: number } => c.score != null);
-    const score = b.sets > 0 && scored.length
-      ? Math.round((scored.reduce((a, c) => a + c.score, 0) / scored.length) * 100)
-      : null;
+    const [volume, ...others] = components.map((c) => c.score);
+    const score = b.sets > 0 ? grade(volume ?? 0, others) : null;
 
     return {
       muscle,
       score,
       components,
-      verdict: verdictFor(components, score),
+      verdict: verdictFor(components, score, b.setsPerWeek),
       setsPerWeek: b.setsPerWeek,
       tonnage: b.tonnage,
       sets: b.sets,

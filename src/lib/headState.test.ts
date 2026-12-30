@@ -109,9 +109,9 @@ describe('estado por cabeza muscular', () => {
     expect(headStates([s], 'espalda', 30, T0).every((h) => h.sets === 0)).toBe(true);
   });
 
-  it('reparte también el share del grupo dentro del ejercicio', () => {
-    /* Remo en T da 0,8 a espalda y 0,2 a bíceps: la suma por cabezas de cada
-       grupo tiene que respetar ese reparto previo. */
+  it('cuenta series enteras para el músculo que trabaja y medias para el que ayuda', () => {
+    /* Cinco series de remo en T son cinco de espalda y, como cuentan los
+       estudios, dos y media de bíceps. */
     const s = session('a', T0 - 2 * DAY, 'remo-t', 5);
     s.exercises[0]!.muscles = [
       { muscle: 'espalda', share: 0.8 },
@@ -119,7 +119,7 @@ describe('estado por cabeza muscular', () => {
     ];
     const espalda = headStates([s], 'espalda', 30, T0).reduce((a, h) => a + h.sets, 0);
     const biceps = headStates([s], 'biceps', 30, T0).reduce((a, h) => a + h.sets, 0);
-    expect(espalda).toBeCloseTo(4, 5);
-    expect(biceps).toBeCloseTo(1, 5);
+    expect(espalda).toBeCloseTo(5, 5);
+    expect(biceps).toBeCloseTo(2.5, 5);
   });
 });

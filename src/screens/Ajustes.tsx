@@ -1,350 +1,384 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Pill, SectionTitle, Sheet, cx } from '../components/ui';
-import { addSessions, updateSettings } from '../lib/actions';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Confirm, Sheet } from '../components/Sheet';
+import { download } from '../components/banners';
+import { ActionRow, Button, PageTitle, Pill, SectionTitle, Segmented, Stepper, SwitchRow } from '../components/ui';
+import { addSessions, updateRestRule, updateSettings } from '../lib/actions';
 import { fromCsv, toCsv } from '../lib/csv';
-import { plural } from '../lib/format';
-import { haptic } from '../lib/hooks';
+import { clock, hhmm, kg, plural, relativeDay } from '../lib/format';
+import { autoRests } from '../lib/rest';
+import { MAIN_ROUTINE, VILLAGE_ROUTINE, activeRoutine } from '../lib/routine';
+import { REASON_LABEL, listSnapshots, readSnapshot, type SnapshotInfo } from '../lib/snapshots';
 import {
   exportJson,
   importJson,
+  isDemo,
   markBackedUp,
   resetAll,
   resetRoutine,
   sessionsSinceBackup,
   storageInfo,
 } from '../lib/storage';
-import type { Store } from '../lib/types';
+import { toast } from '../lib/toast';
+import type { Settings, Store } from '../lib/types';
 
-type Format = 'json' | 'csv';
+const THEMES: readonly { value: Settings['theme']; label: string }[] = [
+  { value: 'auto', label: 'Como el móvil' },
+  { value: 'claro', label: 'Claro' },
+  { value: 'oscuro', label: 'Oscuro' },
+];
 
-export function Ajustes({
-  store,
-  onNavigate,
-  onToast,
-}: {
-  store: Store;
-  onNavigate: (to: string) => void;
-  onToast: (msg: string) => void;
-}) {
-  const { settings } = store;
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Saca los datos del móvil. Se ofrece antes compartir, que es lo que de verdad
+ * los pone a salvo: una descarga se queda en el mismo teléfono.
+ */
+async function save(format: 'json' | 'csv', store: Store) {
+  const csv = format === 'csv';
+  /* La marca del principio es lo que hace que Excel abra bien los acentos. */
+  const body = csv ? `\uFEFF${toCsv(store.sessions)}` : exportJson();
+  const type = csv ? 'text/csv;charset=utf-8' : 'application/json';
+  const name = `gym-tracking-${stamp()}.${format}`;
+  const file = new File([body], name, { type });
+
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Copia de Gym Tracking' });
+      markBackedUp();
+      toast('Copia compartida');
+      return;
+    } catch (e) {
+      /* Cerrar el menú de compartir es cambiar de idea, no pedir otra cosa. */
+      if (e instanceof DOMException && e.name === 'AbortError') return;
+    }
+  }
+  download(body, name, type);
+  markBackedUp();
+  toast(csv ? 'Registro descargado en CSV' : 'Copia descargada');
+}
+
+export function Ajustes({ store }: { store: Store }) {
+  const { settings, sessions } = store;
+  const { restRule: rule } = settings;
   const jsonInput = useRef<HTMLInputElement>(null);
   const csvInput = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState<'todo' | 'rutina' | null>(null);
+  const [copies, setCopies] = useState(false);
   const [info, setInfo] = useState<{ persisted: boolean; usedKB: number | null } | null>(null);
+  const [snaps, setSnaps] = useState<SnapshotInfo[]>([]);
+  const demo = isDemo();
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     void storageInfo().then(setInfo);
-  }, [store.sessions.length]);
+    void listSnapshots().then(setSnaps);
+  }, []);
+  useEffect(refresh, [refresh, sessions.length]);
 
   const pending = sessionsSinceBackup(store);
-
-  /**
-   * Descarga la copia. En el móvil se ofrece antes compartir, que es lo que
-   * de verdad la saca del teléfono: mandarla a iCloud, a Drive o a un chat.
-   * Una descarga a la carpeta del navegador desaparece con el navegador.
-   */
-  const save = async (format: Format) => {
-    const csv = format === 'csv';
-    const body = csv ? `﻿${toCsv(store.sessions)}` : exportJson();
-    const type = csv ? 'text/csv;charset=utf-8' : 'application/json';
-    const name = `gym-tracking-${new Date().toISOString().slice(0, 10)}.${format}`;
-    const file = new File([body], name, { type });
-
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: 'Copia de Gym Tracking' });
-        markBackedUp();
-        onToast('Copia compartida');
-        return;
-      } catch {
-        /* cancelado o no permitido: se cae a la descarga de siempre */
-      }
-    }
-
-    const url = URL.createObjectURL(new Blob([body], { type }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    markBackedUp();
-    onToast(csv ? 'Registro CSV descargado' : 'Copia descargada');
-  };
+  const corrected = useMemo(() => autoRests(sessions), [sessions]);
+  const routine = activeRoutine(store);
+  const factory = routine.id === MAIN_ROUTINE || routine.id === VILLAGE_ROUTINE;
+  const latest = snaps[0];
 
   return (
-    <div className="space-y-8 pb-8">
-      <header>
-        <h1 className="font-display text-display-lg">Ajustes</h1>
-      </header>
+    <div className="grid grid-cols-1 gap-10">
+      <PageTitle>Ajustes</PageTitle>
 
       {pending >= settings.backupEvery && (
-        <Card className="border-warn-ink/25 bg-warn-wash p-5">
-          <p className="text-body font-medium text-warn-ink">Toca hacer copia</p>
-          <p className="mt-1.5 text-caption text-ink-muted">
-            Llevas {plural(pending, 'entreno')} sin guardar una copia. Los datos viven solo en este navegador.
+        <section className="-mt-4 rounded-xl bg-warn-wash p-5">
+          <h2 className="text-title font-semibold text-warn-ink">Toca sacar una copia</h2>
+          <p className="mt-1 text-body text-ink-muted">
+            Llevas {plural(pending, 'entreno')} sin guardar ninguna fuera del móvil.
           </p>
-          <div className="mt-4 flex gap-2">
-            <Button variant="primary" onClick={() => void save('json')}>
-              Guardar copia
-            </Button>
-            <Button variant="outline" onClick={() => void save('csv')}>
-              CSV
-            </Button>
-          </div>
-        </Card>
+          <Button variant="primary" icon="compartir" className="mt-4" onClick={() => void save('json', store)}>
+            Guardar una copia
+          </Button>
+        </section>
       )}
 
       <section>
-        <SectionTitle>Entreno</SectionTitle>
-        <div className="border-t border-line">
-          <Row
-            title="Salto de peso"
-            body="Cuánto suma o resta cada toque en el campo de kilos."
-            control={
-              <Nudge
-                value={`${String(settings.weightStep).replace('.', ',')} kg`}
-                onDown={() => updateSettings({ weightStep: Math.max(0.5, settings.weightStep - 0.5) })}
-                onUp={() => updateSettings({ weightStep: Math.min(10, settings.weightStep + 0.5) })}
+        <SectionTitle>Descansos</SectionTitle>
+        <SwitchRow
+          title="Corregir los que se te olvidan"
+          hint={`Si el reloj marca menos de ${clock(rule.below)}, es que se te pasó darle: cuenta como ${clock(rule.value)}.`}
+          on={rule.on}
+          onChange={(on) => updateRestRule({ on })}
+        />
+        {rule.on && (
+          <div className="swap">
+            <StepRow title="Menos de">
+              <Stepper
+                label="el mínimo creíble"
+                value={clock(rule.below)}
+                onDown={() => updateRestRule({ below: rule.below - 15 })}
+                onUp={() => updateRestRule({ below: rule.below + 15 })}
+                downDisabled={rule.below <= 15}
+                upDisabled={rule.below >= 120}
+                className="min-w-[8.5rem] justify-between"
               />
-            }
-          />
-          <Row
-            title="Pantalla siempre encendida"
-            body="Mientras haya un entreno abierto. Gasta más batería."
-            control={<Switch on={settings.keepAwake} onToggle={() => updateSettings({ keepAwake: !settings.keepAwake })} />}
-          />
-          <Row
-            title="Recordar copia cada"
-            body="Entrenos que pueden pasar antes de que la app insista."
-            control={
-              <Nudge
-                value={String(settings.backupEvery)}
-                onDown={() => updateSettings({ backupEvery: Math.max(2, settings.backupEvery - 1) })}
-                onUp={() => updateSettings({ backupEvery: Math.min(40, settings.backupEvery + 1) })}
+            </StepRow>
+            <StepRow title="Cuenta como">
+              <Stepper
+                label="el descanso por defecto"
+                value={clock(rule.value)}
+                onDown={() => updateRestRule({ value: rule.value - 30 })}
+                onUp={() => updateRestRule({ value: rule.value + 30 })}
+                downDisabled={rule.value - 30 < rule.below}
+                upDisabled={rule.value >= 600}
+                className="min-w-[8.5rem] justify-between"
               />
-            }
-          />
-        </div>
-      </section>
-
-      <section>
-        <SectionTitle>Tus datos</SectionTitle>
-        <Card className="space-y-4 p-6">
-          <p className="max-w-md text-caption text-ink-muted">
-            Todo se guarda en este navegador y no sale de aquí: no hay cuenta ni servidor, por eso funciona sin
-            cobertura. La contrapartida es que si limpias los datos del navegador o cambias de móvil, se van con él.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Pill tone={info?.persisted ? 'good' : 'warn'}>
-              {info?.persisted ? 'Almacenamiento protegido' : 'Almacenamiento normal'}
-            </Pill>
-            {info?.usedKB != null && <span className="tnum text-micro text-ink-faint">{info.usedKB} KB usados</span>}
-            <span className="tnum text-micro text-ink-faint">
-              {plural(store.sessions.length, 'sesión', 'sesiones')}
-            </span>
+            </StepRow>
           </div>
-          {!info?.persisted && (
-            <p className="text-micro text-ink-faint">
-              Instala la app en la pantalla de inicio para que el móvil deje de considerarla borrable cuando ande justo
-              de espacio.
-            </p>
-          )}
-
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="primary" onClick={() => void save('json')}>
-              Guardar copia
-            </Button>
-            <Button variant="outline" onClick={() => void save('csv')}>
-              Exportar CSV
-            </Button>
-            <Button variant="outline" onClick={() => jsonInput.current?.click()}>
-              Restaurar copia
-            </Button>
-            <Button variant="outline" onClick={() => csvInput.current?.click()}>
-              Importar CSV
-            </Button>
-          </div>
-
-          <p className="text-micro text-ink-faint">
-            La copia en JSON restaura todo tal cual, rutina y ajustes incluidos. El CSV lleva una fila por serie: se
-            abre en cualquier hoja de cálculo y también se puede volver a importar, añadiendo solo los entrenos que
-            falten.
-          </p>
-
-          <input
-            ref={jsonInput}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (!file) return;
-              const result = importJson(await file.text());
-              onToast(result.ok ? 'Datos restaurados' : result.error);
-            }}
-          />
-          <input
-            ref={csvInput}
-            type="file"
-            accept="text/csv,.csv"
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (!file) return;
-              const result = fromCsv(await file.text());
-              if (!result.ok) {
-                onToast(result.error);
-                return;
-              }
-              const added = addSessions(result.data.sessions);
-              onToast(
-                added
-                  ? `Añadidos ${plural(added, 'entreno')} desde el CSV`
-                  : 'Todos los entrenos del CSV ya estaban guardados',
-              );
-            }}
-          />
-        </Card>
-      </section>
-
-      <section>
-        <SectionTitle>Empezar de cero</SectionTitle>
-        <div className="border-t border-line">
-          <button
-            onClick={() => setConfirm('rutina')}
-            className="flex w-full items-center justify-between gap-3 border-b border-line py-4 text-left transition-colors duration-press hover:bg-paper"
-          >
-            <span>
-              <span className="block text-body text-ink">Restaurar la rutina original</span>
-              <span className="mt-0.5 block text-micro text-ink-faint">
-                Vuelve al ciclo de 10 días de la hoja. El historial no se toca.
-              </span>
-            </span>
-          </button>
-          <button
-            onClick={() => setConfirm('todo')}
-            className="flex w-full items-center justify-between gap-3 border-b border-line py-4 text-left transition-colors duration-press hover:bg-bad-wash"
-          >
-            <span>
-              <span className="block text-body text-bad-ink">Borrar todo</span>
-              <span className="mt-0.5 block text-micro text-ink-faint">
-                Historial, rutina y ajustes. Sin vuelta atrás.
-              </span>
-            </span>
-          </button>
-        </div>
-      </section>
-
-      <p className="max-w-md border-t border-line pt-5 text-micro text-ink-faint">
-        Gym Tracking funciona sin conexión. Añádela a la pantalla de inicio desde el menú del navegador y se abrirá
-        como una app más, con o sin cobertura.
-      </p>
-
-      <Sheet
-        open={confirm !== null}
-        onClose={() => setConfirm(null)}
-        title={confirm === 'todo' ? 'Borrar todo' : 'Restaurar la rutina'}
-      >
-        <p className="pb-4 text-body text-ink-muted">
-          {confirm === 'todo'
-            ? 'Se borran todas las sesiones, la rutina y los ajustes. Si no has guardado una copia, no hay forma de recuperarlo.'
-            : 'La rutina vuelve al ciclo de 10 días original. Los ejercicios que hayas añadido o quitado se pierden; el historial se queda como está.'}
+        )}
+        <p className="text-caption text-ink-muted">
+          {corrected
+            ? `Ahora mismo hay ${plural(corrected, 'serie')} así en tu histórico. Lo que midió el reloj se guarda, y vuelve si lo apagas.`
+            : 'Los que escribes a mano no se tocan nunca.'}
         </p>
-        <div className="flex gap-2 pb-4">
-          <Button variant="outline" block onClick={() => setConfirm(null)}>
-            Cancelar
-          </Button>
-          <Button
-            variant={confirm === 'todo' ? 'danger' : 'primary'}
-            block
-            buzz
-            onClick={() => {
-              if (confirm === 'todo') {
-                resetAll();
-                onToast('Todo borrado');
-                onNavigate('/');
-              } else {
-                resetRoutine();
-                onToast('Rutina restaurada');
-              }
-              setConfirm(null);
-            }}
-          >
-            {confirm === 'todo' ? 'Borrar todo' : 'Restaurar'}
-          </Button>
+      </section>
+
+      <section>
+        <SectionTitle>Durante el entreno</SectionTitle>
+        <StepRow title="Salto de peso" hint="Lo que suma o resta cada toque.">
+          <Stepper
+            label="el salto de peso"
+            value={`${kg(settings.weightStep)} kg`}
+            onDown={() => updateSettings({ weightStep: Math.max(0.5, settings.weightStep - 0.5) })}
+            onUp={() => updateSettings({ weightStep: Math.min(10, settings.weightStep + 0.5) })}
+            downDisabled={settings.weightStep <= 0.5}
+            upDisabled={settings.weightStep >= 10}
+            className="min-w-[8.5rem] justify-between"
+          />
+        </StepRow>
+        <SwitchRow
+          title="Pantalla siempre encendida"
+          hint="No se bloquea mientras haya un entreno abierto. Es lo que más batería gasta."
+          on={settings.keepAwake}
+          onChange={(keepAwake) => updateSettings({ keepAwake })}
+        />
+        <SwitchRow
+          title="Oscurecer al descansar"
+          hint="A los 12 segundos sin tocar nada queda solo el reloj sobre negro. Ahorra batería en pantallas OLED."
+          on={settings.dimOnRest}
+          onChange={(dimOnRest) => updateSettings({ dimOnRest })}
+        />
+      </section>
+
+      <section>
+        <SectionTitle>Aspecto</SectionTitle>
+        <Segmented options={THEMES} value={settings.theme} onChange={(theme) => updateSettings({ theme })} label="Tema" />
+      </section>
+
+      <section>
+        <SectionTitle hint="Todo vive en este móvil: no hay cuenta ni servidor, y por eso funciona sin cobertura.">Tus datos</SectionTitle>
+
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-caption text-ink-muted">
+          {info && (
+            <Pill tone={info.persisted ? 'good' : 'warn'} icon={info.persisted ? 'protegido' : 'aviso'}>
+              {info.persisted ? 'Protegidos por el móvil' : 'Sin proteger'}
+            </Pill>
+          )}
+          <span className="tnum">
+            {plural(sessions.length, 'entreno')}
+            {info?.usedKB != null && `, ${info.usedKB} KB`}
+          </span>
         </div>
+        {info && !info.persisted && (
+          <p className="mb-4 text-caption text-ink-muted">
+            Añade la app a la pantalla de inicio para que el móvil no la vacíe cuando ande justo de espacio.
+          </p>
+        )}
+
+        <ActionRow
+          icon="compartir"
+          title="Guardar una copia"
+          hint="Con todo dentro: entrenos, rutinas y ajustes."
+          disabled={demo}
+          onClick={() => void save('json', store)}
+        />
+        <ActionRow
+          icon="tabla"
+          title="Exportar a CSV"
+          hint="Una fila por serie, para abrirlo en Excel."
+          disabled={demo}
+          onClick={() => void save('csv', store)}
+        />
+        <ActionRow
+          icon="historia"
+          title="Copias automáticas"
+          hint={
+            latest
+              ? `${plural(snaps.length, 'copia')} en este móvil, la última ${relativeDay(latest.at).toLowerCase()} a las ${hhmm(latest.at)}.`
+              : 'Se hace una al terminar cada entreno y antes de cada cambio grande.'
+          }
+          disabled={!snaps.length || demo}
+          onClick={() => setCopies(true)}
+        />
+        <ActionRow
+          icon="cargar"
+          title="Restaurar una copia"
+          hint="Pone lo que hay en el archivo en lugar de lo de ahora."
+          disabled={demo}
+          onClick={() => jsonInput.current?.click()}
+        />
+        <ActionRow
+          icon="mas"
+          title="Añadir entrenos de un CSV"
+          hint="Solo entran los que falten."
+          disabled={demo}
+          onClick={() => csvInput.current?.click()}
+        />
+
+        <StepRow title="Recordármelo" hint="Entrenos que pueden pasar sin guardar una copia.">
+          <Stepper
+            label="los entrenos entre copias"
+            value={settings.backupEvery}
+            onDown={() => updateSettings({ backupEvery: Math.max(2, settings.backupEvery - 1) })}
+            onUp={() => updateSettings({ backupEvery: Math.min(40, settings.backupEvery + 1) })}
+            downDisabled={settings.backupEvery <= 2}
+            upDisabled={settings.backupEvery >= 40}
+            className="min-w-[8.5rem] justify-between"
+          />
+        </StepRow>
+
+        <FileInput
+          ref={jsonInput}
+          accept="application/json,.json"
+          onText={(text) => {
+            const r = importJson(text);
+            toast(r.ok ? `Copia restaurada, con ${plural(r.sessions, 'entreno')}` : r.error);
+            refresh();
+          }}
+        />
+        <FileInput
+          ref={csvInput}
+          accept="text/csv,.csv"
+          onText={(text) => {
+            const r = fromCsv(text);
+            if (!r.ok) return toast(r.error);
+            const added = addSessions(r.data.sessions);
+            toast(added ? `${plural(added, 'entreno añadido', 'entrenos añadidos')}` : 'Ya los tenías todos');
+          }}
+        />
+      </section>
+
+      <section>
+        <SectionTitle>Volver a empezar</SectionTitle>
+        <ActionRow
+          icon="deshacer"
+          title={`Restaurar «${routine.name}»`}
+          hint={factory ? 'Como venía de fábrica. Tus entrenos no se tocan.' : 'Solo para las dos que traía la app. Esta la has creado tú.'}
+          disabled={!factory}
+          onClick={() => setConfirm('rutina')}
+        />
+        <ActionRow
+          icon="borrar"
+          tone="bad"
+          title="Borrar todo"
+          hint="Entrenos, rutinas y ajustes."
+          disabled={demo}
+          onClick={() => setConfirm('todo')}
+        />
+      </section>
+
+      <section>
+        <SectionTitle>Créditos</SectionTitle>
+        <div className="grid grid-cols-1 gap-2 text-caption text-ink-muted">
+          <p>
+            Anatomía: BodyParts3D, © The Database Center for Life Science licensed under{' '}
+            <a className="font-medium text-accent" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+              CC Attribution 4.0 International
+            </a>
+            . Modificado: simplificado y con el dorsal ancho y el recto abdominal añadidos.
+          </p>
+          <p>Iconos: Phosphor Icons, licencia MIT. Titulares: Instrument Serif, licencia OFL.</p>
+        </div>
+      </section>
+
+      <Sheet open={copies} onClose={() => setCopies(false)} title="Copias automáticas">
+        <p className="mb-2 text-caption text-ink-muted">
+          Antes de recuperar una se guarda lo de ahora, así que siempre puedes volver. Si borras los datos del navegador, se
+          van con ellos.
+        </p>
+        {snaps.map((s) => (
+          <ActionRow
+            key={s.at}
+            icon="copia"
+            title={`${relativeDay(s.at)} a las ${hhmm(s.at)}`}
+            hint={`${plural(s.sessions, 'entreno')}. ${REASON_LABEL[s.reason]}.`}
+            trailing={<span className="text-caption font-semibold text-accent">Recuperar</span>}
+            onClick={async () => {
+              const raw = await readSnapshot(s.at);
+              const r = raw == null ? null : importJson(raw, 'recuperar');
+              setCopies(false);
+              toast(!r ? 'Esa copia no se ha podido leer' : r.ok ? `Recuperada, con ${plural(r.sessions, 'entreno')}` : r.error);
+              refresh();
+            }}
+          />
+        ))}
       </Sheet>
-    </div>
-  );
-}
 
-function Row({ title, body, control }: { title: string; body: string; control: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-4 border-b border-line py-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-body text-ink">{title}</p>
-        <p className="mt-0.5 text-micro text-ink-faint">{body}</p>
-      </div>
-      <div className="shrink-0">{control}</div>
-    </div>
-  );
-}
-
-function Nudge({ value, onDown, onUp }: { value: string; onDown: () => void; onUp: () => void }) {
-  const btn =
-    'pressable grid h-8 w-8 place-items-center rounded-md text-ink-faint transition-colors hover:bg-sunken hover:text-ink';
-  return (
-    <div className="flex items-center gap-1 rounded-lg border border-line bg-paper p-1">
-      <button
-        aria-label="Menos"
-        onClick={() => {
-          haptic(8);
-          onDown();
+      <Confirm
+        open={confirm === 'rutina'}
+        onClose={() => setConfirm(null)}
+        title={`Restaurar «${routine.name}»`}
+        body="Los días y ejercicios que hayas añadido, quitado o movido en ella se pierden. Tus entrenos se quedan como están."
+        yes="Restaurar"
+        onYes={() => {
+          resetRoutine();
+          setConfirm(null);
+          toast('Rutina restaurada');
         }}
-        className={btn}
-      >
-        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M4.8 10h10.4" strokeLinecap="round" />
-        </svg>
-      </button>
-      <span className="tnum w-14 text-center text-caption font-medium text-ink">{value}</span>
-      <button
-        aria-label="Más"
-        onClick={() => {
-          haptic(8);
-          onUp();
-        }}
-        className={btn}
-      >
-        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M10 4.8v10.4M4.8 10h10.4" strokeLinecap="round" />
-        </svg>
-      </button>
-    </div>
-  );
-}
-
-function Switch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      onClick={() => {
-        haptic(10);
-        onToggle();
-      }}
-      className={cx(
-        'relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-panel',
-        on ? 'border-accent bg-accent' : 'border-line bg-sunken',
-      )}
-    >
-      <span
-        className="absolute top-1/2 block h-5 w-5 -translate-y-1/2 rounded-full bg-paper shadow-card transition-[left] duration-panel ease-out"
-        style={{ left: on ? 'calc(100% - 1.5rem)' : '0.15rem' }}
       />
-    </button>
+      <Confirm
+        open={confirm === 'todo'}
+        onClose={() => setConfirm(null)}
+        title="Borrar todo"
+        body={`Se van ${plural(sessions.length, 'entreno')}, las rutinas y los ajustes. Queda una copia automática en este móvil por si te arrepientes.`}
+        yes="Borrar todo"
+        onYes={() => {
+          resetAll();
+          setConfirm(null);
+          toast('Todo borrado');
+        }}
+      />
+    </div>
+  );
+}
+
+/** Una cifra que se cambia de paso en paso, con su nombre al lado. */
+function StepRow({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-4 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-body font-medium text-ink">{title}</p>
+        {hint && <p className="mt-0.5 text-caption text-ink-muted">{hint}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function FileInput({
+  ref,
+  accept,
+  onText,
+}: {
+  ref: React.Ref<HTMLInputElement>;
+  accept: string;
+  onText: (text: string) => void;
+}) {
+  return (
+    <input
+      ref={ref}
+      type="file"
+      accept={accept}
+      className="hidden"
+      onChange={async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (file) onText(await file.text());
+      }}
+    />
   );
 }
