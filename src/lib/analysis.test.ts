@@ -48,6 +48,18 @@ describe('consejo del próximo entreno', () => {
   const advice = (sets: LoggedSet[], range: [number, number] = [6, 10]) =>
     analyse(session('hoy', T0, [exercise('remo', sets, range)]), [], {}, 2.5).exercises[0]?.advice;
 
+  it('propone la siguiente placa de cada máquina, también en el jalón', () => {
+    const data = session('hoy', T0, [
+      exercise('jalon-cerrado', [set(68, 10)]),
+      exercise('laterales-maquina', [set(68, 10)]),
+      exercise('jalon-pecho', [set(77, 4)]),
+    ]);
+    const result = analyse(data, [], {}, 2.5);
+    expect(result.exercises[0]?.advice.text).toContain('77');
+    expect(result.exercises[1]?.advice.text).toContain('73');
+    expect(result.exercises[2]?.advice.text).toContain('68');
+  });
+
   it('manda subir peso cuando todas las series cierran el rango', () => {
     const a = advice([set(40, 10), set(40, 10)]);
     expect(a?.move).toBe('sube');

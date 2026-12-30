@@ -17,6 +17,7 @@ import {
   type PrHit,
   type SessionStats,
 } from './metrics';
+import { nextWeight } from './weights';
 import { MUSCLE_LABEL, type LoggedExercise, type LoggedSet, type Session } from './types';
 
 export type Verdict = 'record' | 'progreso' | 'sostenido' | 'bajon' | 'primera';
@@ -114,6 +115,7 @@ function advise(ex: LoggedExercise, step: number): ExerciseReview['advice'] {
   const [low, high] = ex.repRange;
   const reps = done.map(repsOf);
   const topWeight = Math.max(...done.map(setHeaviest));
+  const up = nextWeight(ex.exerciseId, topWeight, 1, step);
 
   const rirs = done.map((s) => s.rir).filter((x): x is number => x != null);
   const minRir = rirs.length ? Math.min(...rirs) : null;
@@ -123,24 +125,29 @@ function advise(ex: LoggedExercise, step: number): ExerciseReview['advice'] {
   if (done.some((s) => !s.reps || (s.right && !s.right.reps))) {
     return { move: 'mantiene', text: 'Hay una serie con un solo lado. Registra ambos para comparar la carga.' };
   }
+  if (up === topWeight && worst >= low) {
+    return { move: 'mantiene', text: `Mantén ${kilos(topWeight)}. Es el máximo disponible en el selector.` };
+  }
   if (rirs.length === done.length && minRir != null && minRir >= 3 && worst >= low) {
     return {
       move: 'sube',
-      text: `Ni en la serie más dura bajaste de RIR ${minRir}: el peso te queda corto. Sube a ${kilos(topWeight + step * 2)}.`,
+      text: `Ni en la serie más dura bajaste de RIR ${minRir}: el peso te queda corto. Sube a ${kilos(nextWeight(ex.exerciseId, up, 1, step))}.`,
     };
   }
 
   if (worst >= high) {
     return {
       move: 'sube',
-      text: `Todas las series llegaron a ${high}. Sube a ${kilos(topWeight + step)} y vuelve a ${low}-${low + 1}.`,
+      text: `Todas las series llegaron a ${high}. Sube a ${kilos(up)} y vuelve a ${low}-${low + 1}.`,
     };
   }
   if (worst < low) {
     const at = setHeaviest(done[reps.indexOf(worst)] as LoggedSet);
+    const lower = nextWeight(ex.exerciseId, at, -1, step);
+    if (!lower) return { move: 'mantiene', text: `Mantén ${kilos(at)} y busca llegar a ${low} repeticiones.` };
     return {
       move: 'baja',
-      text: `Te quedaste en ${plural(worst, 'repetición', 'repeticiones')} con ${kilos(at)}. Baja a ${kilos(Math.max(step, at - step))} y cierra el rango.`,
+      text: `Te quedaste en ${plural(worst, 'repetición', 'repeticiones')} con ${kilos(at)}. Baja a ${kilos(lower)} y cierra el rango.`,
     };
   }
   return {

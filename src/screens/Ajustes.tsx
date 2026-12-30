@@ -139,7 +139,7 @@ export function Ajustes({ store }: { store: Store }) {
 
       <section>
         <SectionTitle>Durante el entreno</SectionTitle>
-        <StepRow title="Salto de peso" hint="Lo que suma o resta cada toque.">
+        <StepRow title="Salto de peso" hint="Para barra y peso libre. Las máquinas y poleas siguen sus placas. Puedes escribir cualquier peso.">
           <Stepper
             label="el salto de peso"
             value={`${kg(settings.weightStep)} kg`}

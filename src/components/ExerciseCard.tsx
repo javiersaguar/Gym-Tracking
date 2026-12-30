@@ -18,6 +18,7 @@ import { fillFrom, refSet, sourceLabel, suggestionFor, type Reference, type RefS
 import { fromClock } from '../lib/rest';
 import { bySides, limbs, sideName, type Side } from '../lib/session';
 import { MUSCLE_LABEL, type LoggedExercise, type LoggedSet, type RestRule, type SideEntry } from '../lib/types';
+import { MAX_WEIGHT, nextWeight } from '../lib/weights';
 import { ExerciseThumb } from './ExerciseThumb';
 import { useGlide } from './Glide';
 import { NumberField } from './NumberField';
@@ -353,8 +354,8 @@ function SetRow({
           value={now?.weight ?? 0}
           ghost={hint?.weight}
           onChange={(v) => write(side, { weight: v })}
-          step={step}
-          max={500}
+          adjust={(current, direction) => nextWeight(ex.exerciseId, current, direction, step)}
+          max={MAX_WEIGHT}
           tight={oneByOne}
         />
         <NumberField

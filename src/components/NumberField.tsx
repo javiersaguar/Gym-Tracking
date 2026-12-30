@@ -24,6 +24,7 @@ export function NumberField({
   ghost,
   onChange,
   step = 1,
+  adjust,
   min = 0,
   max = 999,
   decimals = 1,
@@ -37,6 +38,7 @@ export function NumberField({
   ghost?: number | null;
   onChange: (v: number) => void;
   step?: number;
+  adjust?: (current: number, direction: 1 | -1) => number;
   min?: number;
   max?: number;
   decimals?: number;
@@ -65,7 +67,7 @@ export function NumberField({
 
   const bump = (dir: 1 | -1) => {
     haptic(8);
-    const next = clamp(latest.current + dir * step);
+    const next = clamp(adjust ? adjust(latest.current, dir) : latest.current + dir * step);
     latest.current = next;
     onChange(next);
   };

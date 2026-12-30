@@ -17,6 +17,7 @@ type Spec = {
   notes?: string;
   /** Se hace un lado cada vez: la app ofrece apuntar los dos por separado. */
   unilateral?: boolean;
+  plates?: 'normal' | 'jalon';
 };
 
 const CATALOG = {
@@ -32,16 +33,19 @@ const CATALOG = {
     notes: 'Día de densidad: series seguidas, sin alargar el descanso.',
   },
   'jalon-cerrado': {
+    plates: 'jalon',
     name: 'Jalón cerrado',
     muscles: [['espalda', 0.8], ['biceps', 0.2]],
     reps: [6, 10],
   },
   'jalon-pecho': {
+    plates: 'jalon',
     name: 'Jalón al pecho',
     muscles: [['espalda', 0.8], ['biceps', 0.2]],
     reps: [6, 10],
   },
   'gironda-uni': {
+    plates: 'normal',
     name: 'Gironda unilateral',
     muscles: [['espalda', 0.85], ['biceps', 0.15]],
     reps: [7, 11],
@@ -49,22 +53,26 @@ const CATALOG = {
     unilateral: true,
   },
   'pull-over': {
+    plates: 'normal',
     name: 'Pull over',
     muscles: [['espalda', 0.85], ['triceps', 0.15]],
     reps: [8, 12],
     unilateral: true,
   },
   'hombro-posterior': {
+    plates: 'normal',
     name: 'Hombro posterior',
     muscles: [['hombro', 0.8], ['espalda', 0.2]],
     reps: [10, 15],
   },
   'predicador-maquina': {
+    plates: 'normal',
     name: 'Bíceps predicador en máquina',
     muscles: [['biceps', 1]],
     reps: [6, 10],
   },
   'curl-bayesian': {
+    plates: 'normal',
     name: 'Curl bayesiano',
     muscles: [['biceps', 1]],
     reps: [8, 12],
@@ -85,11 +93,13 @@ const CATALOG = {
     reps: [5, 8],
   },
   'press-inclinado-maquina': {
+    plates: 'normal',
     name: 'Press inclinado en máquina',
     muscles: [['pecho', 0.7], ['hombro', 0.15], ['triceps', 0.15]],
     reps: [6, 10],
   },
   'press-plano-maquina': {
+    plates: 'normal',
     name: 'Press plano en máquina',
     muscles: [['pecho', 0.7], ['triceps', 0.2], ['hombro', 0.1]],
     reps: [6, 10],
@@ -100,44 +110,52 @@ const CATALOG = {
     reps: [5, 8],
   },
   'laterales-polea': {
+    plates: 'normal',
     name: 'Elevaciones laterales en polea',
     muscles: [['hombro', 1]],
     reps: [10, 15],
     notes: 'El peso es por lado.',
   },
   'laterales-maquina': {
+    plates: 'normal',
     name: 'Elevaciones laterales en máquina',
     muscles: [['hombro', 1]],
     reps: [10, 15],
   },
   'cruces-polea-inclinado': {
+    plates: 'normal',
     name: 'Cruces de poleas inclinado',
     muscles: [['pecho', 0.9], ['hombro', 0.1]],
     reps: [10, 14],
   },
   'cruces-polea-banco': {
+    plates: 'normal',
     name: 'Cruces de poleas con banco',
     muscles: [['pecho', 0.9], ['hombro', 0.1]],
     reps: [10, 14],
   },
   contractora: {
+    plates: 'normal',
     name: 'Contractora de pecho',
     muscles: [['pecho', 1]],
     reps: [10, 14],
   },
   'extension-triceps': {
+    plates: 'normal',
     name: 'Extensión de tríceps',
     muscles: [['triceps', 1]],
     reps: [8, 12],
     unilateral: true,
   },
   'triceps-nuca': {
+    plates: 'normal',
     name: 'Tríceps tras nuca',
     muscles: [['triceps', 1]],
     reps: [8, 12],
     notes: 'Con el codo arriba la cabeza larga trabaja estirada: es la que más carga.',
   },
   aductor: {
+    plates: 'normal',
     name: 'Aductor',
     muscles: [['aductor', 1]],
     reps: [10, 15],
@@ -148,6 +166,7 @@ const CATALOG = {
     reps: [10, 15],
   },
   'gemelo-maquina': {
+    plates: 'normal',
     name: 'Gemelo en máquina',
     muscles: [['gemelo', 1]],
     reps: [10, 15],
@@ -160,42 +179,50 @@ const CATALOG = {
     reps: [6, 10],
   },
   'rumano-maquina': {
+    plates: 'normal',
     name: 'Peso muerto rumano en máquina',
     muscles: [['femoral', 0.55], ['gluteo', 0.45]],
     reps: [6, 10],
   },
   'hip-thrust-maquina': {
+    plates: 'normal',
     name: 'Hip thrust en máquina',
     muscles: [['gluteo', 0.7], ['femoral', 0.2], ['cuadriceps', 0.1]],
     reps: [8, 12],
     notes: 'Extensión de cadera con la rodilla doblada: el glúteo mayor sin que el femoral tape.',
   },
   prensa: {
+    plates: 'normal',
     name: 'Prensa',
     muscles: [['cuadriceps', 0.65], ['gluteo', 0.25], ['femoral', 0.1]],
     reps: [6, 10],
   },
   jaca: {
+    plates: 'normal',
     name: 'Sentadilla jaca',
     muscles: [['cuadriceps', 0.75], ['gluteo', 0.25]],
     reps: [6, 10],
   },
   'femoral-sentado': {
+    plates: 'normal',
     name: 'Femoral sentado',
     muscles: [['femoral', 1]],
     reps: [8, 12],
   },
   'curl-femoral': {
+    plates: 'normal',
     name: 'Curl femoral',
     muscles: [['femoral', 1]],
     reps: [8, 12],
   },
   'extension-cuadriceps': {
+    plates: 'normal',
     name: 'Extensión de cuádriceps',
     muscles: [['cuadriceps', 1]],
     reps: [8, 12],
   },
   'abs-maquina': {
+    plates: 'normal',
     name: 'Abdominales en máquina',
     muscles: [['abdomen', 1]],
     reps: [10, 15],
@@ -205,6 +232,10 @@ const CATALOG = {
 export type CatalogId = keyof typeof CATALOG;
 
 export const CATALOG_IDS = Object.keys(CATALOG) as CatalogId[];
+
+export function plateScale(id: string): Spec['plates'] {
+  return (CATALOG as Record<string, Spec>)[id]?.plates;
+}
 
 export function catalogName(id: string): string {
   return (CATALOG as Record<string, Spec>)[id]?.name ?? id;

@@ -10,6 +10,7 @@ y un análisis de cada sesión que mide el progreso por grupo muscular. La aplic
   barra superior devuelve siempre aquí.
 - **La rutina ya está dentro.** Gimnasio tiene 11 días, con descanso entre el segundo día y pierna. El primer press de cada día de pecho se hace en multipower. Pueblo tiene cuatro días de espalda, pecho, brazo y pierna. Cada rutina conserva su posición y admite cambios de orden, ejercicios y series.
 - **Apuntar una serie son dos toques.** Al marcar una serie se completan los huecos con el peso y las repeticiones del mismo día del ciclo anterior. Si falta esa referencia, se indica el origen de la alternativa. Los valores escritos a mano tienen prioridad.
+- **Pesos.** Las máquinas y poleas avanzan por placas. Los jalones pasan de 68 a 77 kg y después suben de 9 en 9. En los demás ejercicios se usa el salto configurable de Ajustes, por defecto 2,5 kg. Toca la cifra para escribir el peso manualmente.
 - **Dos cronómetros.** Uno mide la sesión entera desde que empiezas; el otro arranca solo al marcar una
   serie y lo paras tú cuando vas a la siguiente. Sin objetivo que cumplir: en un gimnasio lleno el
   descanso lo decide la cola de la prensa. El tiempo se calcula desde el instante de arranque, así que
