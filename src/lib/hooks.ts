@@ -68,8 +68,11 @@ export function useRoute(arrive: (path: string) => Promise<unknown> | null): [st
   const open = useCallback(() => {
     shown.current.top = window.scrollY;
     /* Se lee al llegar: si entretanto se ha pulsado otra cosa, manda lo último. */
-    const show = () => setPath(currentPath());
-    const wait = arrive(currentPath());
+    const next = currentPath();
+    const show = () => {
+      if (currentPath() === next) setPath(next);
+    };
+    const wait = arrive(next);
     if (wait) wait.then(show, show);
     else show();
   }, [arrive]);
@@ -96,8 +99,10 @@ export function useRoute(arrive: (path: string) => Promise<unknown> | null): [st
     if (window.location.hash === next) return;
     if (replace) window.history.replaceState(null, '', next);
     else window.location.hash = to;
-    if (replace) window.dispatchEvent(new HashChangeEvent('hashchange'));
-  }, []);
+    // La navegación propia se resuelve en el mismo gesto. Atrás y adelante
+    // siguen llegando por hashchange.
+    open();
+  }, [open]);
 
   return [path, navigate];
 }

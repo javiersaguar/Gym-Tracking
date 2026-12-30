@@ -412,8 +412,14 @@
   }
 }
 
+/* Al navegar la pantalla nueva cubre la anterior desde el primer fotograma. */
+@keyframes navigate {
+  from {
+    transform: translateX(var(--enter-x, 0));
+  }
+}
 .enter {
-  animation: enter 240ms var(--ease-out) backwards;
+  animation: navigate 190ms var(--ease-out) backwards;
 }
 .stagger > * {
   animation: enter 420ms var(--ease-out) backwards;
@@ -461,7 +467,9 @@
 /* Movimiento reducido: se quedan los fundidos, que ayudan a entender qué ha
    cambiado, y se van los desplazamientos. */
 @media (prefers-reduced-motion: reduce) {
-  .enter,
+  .enter {
+    animation: none;
+  }
   .stagger > *,
   .swap,
   .stamp,

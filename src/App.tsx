@@ -161,7 +161,7 @@ export default function App() {
 
       <main
         key={path}
-        className="enter"
+        className={previous.current.side ? 'enter' : undefined}
         style={{ '--enter-x': `${previous.current.side * 14}px`, '--enter-y': '0px' } as React.CSSProperties}
       >
         <ErrorBoundary resetKey={path}>
