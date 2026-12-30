@@ -413,10 +413,10 @@ function FinishSheet({
         </Button>
       }
     >
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2">
         <Stat label="Duración" value={duration(((session.end ?? Date.now()) - session.start) / 1000)} />
         <Stat label="Series" value={done} unit={`de ${total}`} />
-        <Stat label="Descanso medio" value={rest == null ? 'Sin medir' : clock(rest)} />
+        <Stat label="Descanso" value={rest == null ? 'Sin medir' : clock(rest)} />
       </div>
 
       {left > 0 && (

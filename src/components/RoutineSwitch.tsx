@@ -31,7 +31,7 @@ export function RoutineSwitch({ store, onManage, className }: { store: Store; on
         }}
         aria-label={`Rutina en uso: ${current.name}. Cambiar`}
         className={cx(
-          'pressable inline-flex h-9 max-w-full items-center gap-2 rounded-full bg-sunken pl-3 pr-3.5 text-caption font-semibold text-ink',
+          'pressable inline-flex h-9 max-w-full items-center gap-2 rounded-full bg-sunken pl-3 pr-3.5 text-caption font-semibold text-ink max-[359px]:gap-1 max-[359px]:px-2 max-[359px]:text-[12px]',
           className,
         )}
       >

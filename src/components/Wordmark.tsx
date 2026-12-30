@@ -20,7 +20,7 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cx('inline-flex items-center gap-2', className)}>
       <Mark className="h-[18px] w-[18px] text-accent" />
-      <span className="text-caption font-semibold uppercase tracking-label text-ink">Gym Tracking</span>
+      <span className="whitespace-nowrap text-caption font-semibold uppercase tracking-label text-ink max-[359px]:text-[11px] max-[359px]:tracking-normal">Gym Tracking</span>
     </span>
   );
 }

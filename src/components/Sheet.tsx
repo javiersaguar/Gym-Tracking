@@ -28,6 +28,7 @@ function SheetBody({ shown, onClose, title, children, footer }: Content & { show
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
+  const springMotion = useRef<Animation[]>([]);
   const drag = useRef<{ id: number; y: number; at: number; dy: number; v: number } | null>(null);
 
   useEffect(() => {
@@ -73,18 +74,34 @@ function SheetBody({ shown, onClose, title, children, footer }: Content & { show
     if (prefersReduced()) return finish();
     const { values, duration } = spring(from, to, { velocity, damping: to === 0 ? 0.86 : 1, response: 0.32 });
     const h = el.offsetHeight;
-    el.animate(values.map((y) => ({ transform: `translateY(${y}px)` })), { duration, fill: 'forwards' }).onfinish = (e) => {
+    const movement = el.animate(values.map((y) => ({ transform: `translateY(${y}px)` })), { duration, fill: 'forwards' });
+    springMotion.current = [movement];
+    if (scrim.current) {
+      springMotion.current.push(
+        scrim.current.animate(values.map((y) => ({ opacity: 1 - Math.max(0, y) / h })), { duration, fill: 'forwards' }),
+      );
+    }
+    movement.onfinish = () => {
       finish();
-      if (!done) (e.target as Animation).cancel();
+      if (!done) {
+        springMotion.current.forEach((animation) => animation.cancel());
+        springMotion.current = [];
+      }
     };
-    scrim.current?.animate(values.map((y) => ({ opacity: 1 - Math.max(0, y) / h })), { duration, fill: done ? 'forwards' : 'none' });
   };
 
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     /* Un segundo dedo no puede quitarle la hoja al primero. */
     if (drag.current || (e.target as HTMLElement).closest('button')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, y: e.clientY, at: e.timeStamp, dy: 0, v: 0 };
+    const el = panel.current;
+    if (!el) return;
+    // Si aún está entrando o volviendo, agarrarla donde se ve ahora.
+    const dy = el.getBoundingClientRect().bottom - (dialog.current?.getBoundingClientRect().bottom ?? window.innerHeight);
+    springMotion.current.forEach((animation) => animation.cancel());
+    springMotion.current = [];
+    place(dy);
+    drag.current = { id: e.pointerId, y: e.clientY - dy, at: e.timeStamp, dy, v: 0 };
   };
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -106,7 +123,7 @@ function SheetBody({ shown, onClose, title, children, footer }: Content & { show
     /* Parado un momento antes de soltar ya no hay impulso que heredar. */
     const v = e.timeStamp - d.at > 80 ? 0 : d.v;
     const h = panel.current?.offsetHeight ?? 1;
-    const away = d.dy + project(v) > h * 0.5 && v >= 0;
+    const away = e.type !== 'pointercancel' && d.dy + project(v) > h * 0.5 && v >= 0;
     settle(away ? h : 0, v, away ? onClose : undefined);
     drag.current = null;
   };
@@ -127,7 +144,7 @@ function SheetBody({ shown, onClose, title, children, footer }: Content & { show
       <div
         ref={panel}
         tabIndex={-1}
-        className="sheet-panel relative flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-2xl bg-paper text-ink shadow-float outline-none"
+        className="sheet-panel relative flex max-h-[88dvh] w-full min-w-0 max-w-lg flex-col rounded-t-2xl bg-paper text-ink shadow-float outline-none"
       >
         <div
           onPointerDown={onDown}

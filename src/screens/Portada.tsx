@@ -82,7 +82,7 @@ export function Portada({
 
   return (
     <div className="flex min-h-[100dvh] flex-col safe-bottom">
-      <header className="safe-top flex items-center justify-between gap-3 pt-3">
+      <header className="safe-top flex items-center justify-between gap-2 pt-3">
         <Wordmark />
         <RoutineSwitch store={store} onManage={() => onNavigate('/rutina')} className="min-w-0" />
       </header>
@@ -118,7 +118,7 @@ export function Portada({
           )}
         </div>
 
-        <nav className="mt-12 grid gap-0.5" aria-label="Secciones" style={order(4)}>
+        <nav className="mt-12 grid grid-cols-1 gap-0.5" aria-label="Secciones" style={order(4)}>
           {places.map((d) => (
             <button
               key={d.to}
@@ -134,7 +134,7 @@ export function Portada({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-title font-semibold text-ink">{d.title}</span>
-                <span className={cx('block truncate text-caption', d.warn ? 'text-warn-ink' : 'text-ink-muted')}>{d.body}</span>
+                <span className={cx('block text-caption', d.warn ? 'text-warn-ink' : 'text-ink-muted')}>{d.body}</span>
               </span>
               <Icon name="adelante" className="h-3.5 w-3.5 text-ink-faint" />
             </button>
