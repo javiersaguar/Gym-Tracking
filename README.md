@@ -90,7 +90,7 @@ Los parámetros de la curva y los pesos de los índices son decisiones de la apl
 
 En iOS, abre la app en Safari y usa **Compartir → Añadir a pantalla de inicio**. En Android usa **Instalar aplicación** en el menú del navegador. La primera visita descarga los archivos necesarios para entrenar sin conexión.
 
-El historial y la sesión en curso se guardan por separado en `localStorage`. La migración a la versión 3 conserva la clave antigua. IndexedDB guarda copias automáticas cuando se termina un entreno y antes de actualizar, importar, recuperar o borrar datos. Ambas formas de almacenamiento dependen del navegador y del dispositivo.
+El historial y la sesión en curso se guardan por separado en `localStorage`. La migración conserva la clave antigua. Desde la versión 4, la rutina principal usa elevaciones laterales en máquina. IndexedDB guarda copias automáticas cuando se termina un entreno y antes de actualizar, importar, recuperar o borrar datos. Ambas formas de almacenamiento dependen del navegador y del dispositivo.
 
 En **Ajustes → Tus datos** puedes descargar el JSON completo y restaurarlo. El CSV sirve para consultar o importar sesiones. En el ejemplo, la sesión y el cronómetro se mantienen aislados del registro real.
 

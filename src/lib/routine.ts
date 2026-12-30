@@ -289,7 +289,7 @@ export function defaultRoutine(): Routine {
       day('d2', 'Pecho, hombro y tríceps', 'Empuje', [
         ['press-inclinado-smith', 3],
         ['press-plano-maquina', 2],
-        ['laterales-polea', 3],
+        ['laterales-maquina', 3],
         ['cruces-polea-inclinado', 3],
         ['extension-triceps', 2],
       ]),
@@ -316,7 +316,7 @@ export function defaultRoutine(): Routine {
       day('d6', 'Pecho, hombro y tríceps', 'Empuje', [
         ['press-plano-smith', 3],
         ['press-inclinado-maquina', 2],
-        ['laterales-polea', 3],
+        ['laterales-maquina', 3],
         ['contractora', 3],
         ['extension-triceps', 2],
       ]),
@@ -331,7 +331,7 @@ export function defaultRoutine(): Routine {
         ['abs-maquina', 2],
       ]),
       day('d9', 'Brazo y hombro', 'Brazo', [
-        ['laterales-polea', 3],
+        ['laterales-maquina', 3],
         ['curl-bayesian', 3],
         ['extension-triceps', 2],
         ['hombro-posterior', 2],
@@ -415,6 +415,20 @@ function firstPressToSmith(d: Day): Day {
     ...d,
     exercises: d.exercises.map((e, i) => (i === at ? makeExercise(target, e.plannedSets) : e)),
   };
+}
+
+/** Sustituye solo el ejercicio previsto, conservando el orden y las series.
+ * El registro y el entreno abierto mantienen el ejercicio que se hizo. */
+export function useMachineLaterals(routine: Routine): Routine {
+  if (routine.id !== MAIN_ROUTINE) return routine;
+  const days = routine.days.map((day) => {
+    if (day.exercises.some((ex) => ex.id === 'laterales-maquina')) return day;
+    const exercises = day.exercises.map((ex) =>
+      ex.id === 'laterales-polea' ? makeExercise('laterales-maquina', ex.plannedSets) : ex,
+    );
+    return { ...day, exercises };
+  });
+  return { ...routine, days };
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   MAIN_ROUTINE,
   seedReferences,
   upgradeRoutine,
+  useMachineLaterals,
   VILLAGE_ROUTINE,
   villageRoutine,
   withDays,
@@ -33,7 +34,7 @@ const KEY = 'gym-tracking:v3';
 const ACTIVE_KEY = 'gym-tracking:v3:entreno';
 /** La de las versiones 1 y 2. Solo se lee. */
 const LEGACY_KEY = 'gym-tracking:v1';
-const VERSION = 3;
+export const VERSION = 4;
 
 export const DEFAULT_SETTINGS: Settings = {
   weightStep: 2.5,
@@ -96,6 +97,7 @@ function cleanRoutine(r: Routine): Routine {
  *
  *   v2  quitó el descanso objetivo y añadió el RIR.
  *   v3  varias rutinas, el origen de cada descanso y el descanso entre brazos.
+ *   v4  laterales en máquina en la rutina principal, con las mismas claves de guardado.
  */
 export function migrate(parsed: Stored): Store {
   const base = emptyStore();
@@ -115,6 +117,8 @@ export function migrate(parsed: Stored): Store {
     routines = (parsed.routines as Routine[]).map(cleanRoutine).filter((r) => r.days.length > 0);
     if (!routines.length) routines = base.routines;
   }
+
+  if ((parsed.version ?? 1) < 4) routines = routines.map(useMachineLaterals);
 
   /* Los descansos de menos de un minuto del histórico también eran olvidos.
      Lo que midió el reloj se queda guardado al lado. */
@@ -198,7 +202,7 @@ function mergeLegacy(store: Store, raw: string | null): Store {
 let pendingSnapshot: { reason: SnapshotReason; json: string; sessions: number } | null = null;
 
 /** Lo que hay guardado, y si coincide con lo que ya está en el disco. */
-function read(): { store: Store; saved: boolean } {
+function read(): { store: Store; saved: boolean; upgraded?: boolean } {
   if (typeof localStorage === 'undefined') return { store: emptyStore(), saved: false };
   let legacyRaw: string | null;
   try {
@@ -215,7 +219,8 @@ function read(): { store: Store; saved: boolean } {
     /* Si se cerró entre guardar el entreno y vaciar el que estaba en curso. */
     if (store.active && store.sessions.some((s) => s.id === store.active?.id)) store.active = null;
     const merged = mergeLegacy(store, legacyRaw);
-    return { store: merged, saved: merged === store };
+    const upgraded = (current.version ?? 1) < VERSION;
+    return { store: merged, saved: merged === store && !upgraded, upgraded };
   }
 
   const legacy = legacyRaw ? parse(LEGACY_KEY) : null;
@@ -290,7 +295,7 @@ export function isDemo(): boolean {
 
 /* Lo recién traído de la versión anterior se escribe ya, sin esperar a que
    cambie nada: así el traspaso queda hecho una sola vez. */
-if (pendingSnapshot) flush();
+if (pendingSnapshot || loaded.upgraded) flush();
 
 export function getStore(): Store {
   return demo ?? state;

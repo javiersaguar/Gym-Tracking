@@ -1,5 +1,5 @@
 import { defaultRoutine, defaultRoutines, MAIN_ROUTINE, seedReferences, villageRoutine } from './routine';
-import { DEFAULT_SETTINGS, enterDemo, exitDemo, getStore } from './storage';
+import { VERSION, DEFAULT_SETTINGS, enterDemo, exitDemo, getStore } from './storage';
 import type { LoggedExercise, LoggedSet, Session, Store } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@ export function restoreDemo(): void {
 export function demoStore(now = Date.now()): Store {
   const sessions = demoSessions(now);
   return {
-    version: 3,
+    version: VERSION,
     routines: defaultRoutines(),
     routineId: MAIN_ROUTINE,
     sessions,

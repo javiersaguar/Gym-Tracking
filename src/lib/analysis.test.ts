@@ -32,7 +32,7 @@ function session(id: string, start: number, exercises: LoggedExercise[]): Sessio
 
 function store(partial: Partial<Store> = {}): Store {
   return {
-    version: 3,
+    version: 4,
     routines: defaultRoutines(),
     routineId: MAIN_ROUTINE,
     prefs: {},
@@ -324,6 +324,11 @@ describe('rutina sembrada', () => {
     expect(r.days).toHaveLength(11);
     expect(r.days.filter((d) => d.rest).map((d) => d.index)).toEqual([3, 5, 8, 11]);
     expect(r.days.map((d) => d.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('los tres días con elevaciones laterales usan la máquina', () => {
+    const laterals = r.days.flatMap((d) => d.exercises).filter((ex) => ex.id.startsWith('laterales-'));
+    expect(laterals.map((ex) => ex.id)).toEqual(Array(3).fill('laterales-maquina'));
   });
 
   it('el primer press de cada día de pecho es en multipower', () => {

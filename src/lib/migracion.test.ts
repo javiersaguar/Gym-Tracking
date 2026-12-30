@@ -159,7 +159,7 @@ describe('pasar de la versión anterior', () => {
     disk.setItem(OLD, JSON.stringify(viejo()));
     await open();
     const saved = JSON.parse(disk.getItem(NEW) as string) as Store;
-    expect(saved.version).toBe(3);
+    expect(saved.version).toBe(4);
     expect(saved.sessions).toHaveLength(2);
   });
 
@@ -211,6 +211,31 @@ describe('pasar de la versión anterior', () => {
 });
 
 describe('la rutina que tenías', () => {
+  it('cambia los laterales de la rutina antigua, conservando el ejercicio del historial', async () => {
+    const data = viejo();
+    data.routine.days[1]!.exercises.push(press('laterales-polea', 5));
+    data.sessions[0]!.exercises.push(ejercicio('laterales-polea', [set('x', 9, 12, 100)]));
+    disk.setItem(OLD, JSON.stringify(data));
+    const store = (await open()).getStore();
+    expect(store.routines[0]?.days[1]?.exercises[2]).toMatchObject({ id: 'laterales-maquina', plannedSets: 5 });
+    expect(store.sessions[0]?.exercises[1]?.exerciseId).toBe('laterales-polea');
+  });
+
+  it('actualiza los laterales de v3 solo una vez y respeta los cambios posteriores', async () => {
+    const data = (await open()).getStore();
+    const day = data.routines[0]!.days[1]!;
+    day.exercises[2]!.id = 'laterales-polea';
+    day.exercises[2]!.plannedSets = 4;
+    disk.setItem(NEW, JSON.stringify({ ...data, version: 3 }));
+    const app = await open();
+    expect(app.getStore().routines[0]?.days[1]?.exercises[2]).toMatchObject({ id: 'laterales-maquina', plannedSets: 4 });
+    expect(JSON.parse(disk.getItem(NEW)!).version).toBe(4);
+    app.actions.removeExerciseFromDay(day.id, 2);
+    app.actions.addExerciseToDay(day.id, 'laterales-polea', 2);
+    app.flushNow();
+    expect((await open()).getStore().routines[0]?.days[1]?.exercises.at(-1)?.id).toBe('laterales-polea');
+  });
+
   it('gana un descanso entre el 2 y el 3 sin perder tus cambios', async () => {
     disk.setItem(OLD, JSON.stringify(viejo()));
     const [main] = (await open()).getStore().routines;
