@@ -71,6 +71,10 @@ describe('consejo del próximo entreno', () => {
     expect(a?.text).toContain('6-7');
   });
 
+  it('un RIR aislado no basta para subir el peso en todas las series', () => {
+    expect(advice([set(40, 8, 120, 4), set(40, 8)])?.move).toBe('mantiene');
+  });
+
   it('manda subir si ni la serie más dura bajó de RIR 3', () => {
     const a = advice([set(40, 8, 120, 3), set(40, 8, 120, 4)]);
     expect(a?.move).toBe('sube');
@@ -200,7 +204,7 @@ describe('contar el cambio con palabras', () => {
   });
 
   it('con los mismos descansos el cambio es entero tuyo', () => {
-    expect(story(8, 0.4, 7.6, 3)?.text).toContain('el cambio es tuyo');
+    expect(story(8, 0.4, 7.6, 3)?.text).toContain('efecto estimado del descanso');
   });
 });
 

@@ -13,43 +13,43 @@ const SOURCES: Source[] = [
   },
   {
     claim: 'Al menos 10 series por semana',
-    text: 'Es el mínimo general por músculo para crecer lo posible, según la posición oficial de la asociación internacional de fuerza y acondicionamiento.',
+    text: 'La IUSCA propone unas 10 series semanales por músculo como referencia general. Hay personas que progresan con menos.',
     cite: 'Schoenfeld y otros, International Journal of Strength and Conditioning, 2021',
-    url: 'https://doaj.org/article/21fe02822a3a40df837e8e759202aa5a',
+    url: 'https://journal.iusca.org/index.php/Journal/article/view/81',
   },
   {
     claim: 'Hasta unas 20',
-    text: 'En gente que ya entrena, de 12 a 20 funcionó bien, y pasar de 20 no dio más en cuádriceps ni en bíceps.',
+    text: 'En hombres jóvenes entrenados, la revisión propone entre 12 y 20 series. Superar 20 aportó ventajas para el tríceps, con resultados similares en bíceps y cuádriceps.',
     cite: 'Baz-Valle y otros, Journal of Human Kinetics, 2022',
     url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8884877',
   },
   {
     claim: 'Dos días por semana',
-    text: 'Dar a cada músculo dos días va mejor que darle uno. Con las mismas series totales la diferencia es pequeña, y por eso pesa poco en la nota.',
-    cite: 'Schoenfeld, Ogborn y Krieger, Sports Medicine, 2016',
-    url: 'https://pubmed.ncbi.nlm.nih.gov/27102172/',
+    text: 'La app usa dos días como referencia para repartir el trabajo. Con el mismo volumen semanal, la frecuencia por sí sola tiene poco efecto sobre el crecimiento.',
+    cite: 'Schoenfeld, Grgic y Krieger, Journal of Sports Sciences, 2019',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/30558493/',
   },
   {
     claim: 'Terminar cerca del fallo',
-    text: 'Cuantas menos repeticiones se dejan en la recámara, más se crece. Para ganar fuerza importa mucho menos.',
+    text: 'El análisis relacionó entrenar cerca del fallo con mayor crecimiento muscular. La app considera alto el esfuerzo con tres repeticiones en reserva o menos.',
     cite: 'Robinson y otros, Sports Medicine, 2024',
     url: 'https://doi.org/10.1007/s40279-024-02069-2',
   },
   {
     claim: 'Las 48 horas de descanso',
-    text: 'Después de llegar al fallo, la fuerza tarda entre uno y dos días en volver del todo.',
+    text: 'En press de banca y sentadilla, llegar al fallo retrasó la recuperación durante las siguientes 24 a 48 horas. La app usa 48 horas como referencia.',
     cite: 'Morán-Navarro y otros, European Journal of Applied Physiology, 2017',
     url: 'https://pubmed.ncbi.nlm.nih.gov/28965198/',
   },
   {
     claim: 'El margen del 4,2 %',
-    text: 'Es lo que cambia, de mediana, el peso máximo de una persona entre dos pruebas seguidas. Por debajo de eso no se puede decir que hayas subido ni bajado.',
+    text: 'Es la mediana de la variabilidad entre pruebas de fuerza máxima en 32 estudios. La app la usa como margen orientativo para el máximo estimado.',
     cite: 'Grgic y otros, Sports Medicine - Open, 2020',
     url: 'https://link.springer.com/article/10.1186/s40798-020-00260-z',
   },
   {
     claim: 'Tres minutos entre series',
-    text: 'Con ejercicios grandes, descansar tres minutos dio más fuerza y más músculo que descansar uno.',
+    text: 'En 21 hombres entrenados, descansar tres minutos entre series dio mejores resultados de fuerza y crecimiento en algunos músculos que descansar uno.',
     cite: 'Schoenfeld y otros, Journal of Strength and Conditioning Research, 2016',
     url: 'https://pubmed.ncbi.nlm.nih.gov/26605807/',
   },
@@ -79,11 +79,10 @@ export function Fuentes({ open, onClose }: { open: boolean; onClose: () => void 
       </ul>
       <h3 className="mt-8 text-body font-semibold text-ink">Lo que decide la app</h3>
       <p className="mt-1 text-caption text-ink-muted">
-        La nota de 0 a 100 de cada músculo no viene de ningún estudio. La mitad son las series por semana, y la otra mitad, a partes
-        iguales, los días, el esfuerzo y el progreso.
+        La app calcula la nota de cada músculo. Las series por semana aportan la mitad. El resto se reparte entre frecuencia, esfuerzo y progreso según los datos disponibles.
       </p>
       <p className="mt-2 pb-2 text-caption text-ink-muted">
-        El máximo a una repetición es una estimación con la fórmula de Epley, a partir del peso y las repeticiones de tu mejor serie.
+        El máximo a una repetición se estima con la fórmula de Epley. Para comparar sesiones, la app también estima el efecto de los descansos y las repeticiones en reserva.
       </p>
     </Sheet>
   );

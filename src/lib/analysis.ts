@@ -118,7 +118,10 @@ function advise(ex: LoggedExercise, step: number): ExerciseReview['advice'] {
   const worst = Math.min(...reps);
   const best = Math.max(...reps);
 
-  if (minRir != null && minRir >= 3 && worst >= low) {
+  if (done.some((s) => !s.reps || (s.right && !s.right.reps))) {
+    return { move: 'mantiene', text: 'Hay una serie con un solo lado. Registra ambos para comparar la carga.' };
+  }
+  if (rirs.length === done.length && minRir != null && minRir >= 3 && worst >= low) {
     return {
       move: 'sube',
       text: `Ni en la serie más dura bajaste de RIR ${minRir}: el peso te queda corto. Sube a ${kilos(topWeight + step * 2)}.`,
@@ -166,8 +169,8 @@ export function restStory({ totalPct, restPct, realPct, restDeltaSec }: Attribut
   const rest =
     measured != null ? `descansar ${clock(Math.abs(measured))} ${measured > 0 ? 'más' : 'menos'} de media` : 'cambiar los descansos';
 
-  if (Math.abs(restPct) < 1.5) {
-    return { kind, text: `${moved} y el descanso apenas influye: el cambio es tuyo.` };
+  if (Math.abs(restPct) < 1.5 && !flat) {
+    return { kind, text: `${moved}. El efecto estimado del descanso es pequeño.` };
   }
   if (flat) {
     return {
@@ -187,7 +190,7 @@ export function restStory({ totalPct, restPct, realPct, restDeltaSec }: Attribut
   }
   return {
     kind,
-    text: `${moved}. Unos ${Math.abs(restPct).toFixed(0)} puntos vienen de ${rest}; el resto es tuyo.`,
+    text: `${moved}. La app estima un efecto del ${pct(restPct)} por ${rest}.`,
   };
 }
 
@@ -309,12 +312,12 @@ function buildNotes(input: {
     if (stats.rirAvg >= 3) {
       notes.push({
         kind: 'watch',
-        text: `RIR medio de ${kg(stats.rirAvg, 1)}: te has dejado bastante margen. Si buscabas estímulo, faltó apretar.`,
+        text: `RIR medio de ${kg(stats.rirAvg, 1)}: te has dejado bastante margen. En promedio te quedaban al menos tres repeticiones.`,
       });
     } else if (stats.rirAvg <= 0.5) {
       notes.push({
         kind: 'info',
-        text: `RIR medio de ${kg(stats.rirAvg, 1)}: casi todo al fallo. Rinde, pero es difícil de sostener muchas semanas seguidas.`,
+        text: `RIR medio de ${kg(stats.rirAvg, 1)}: casi todo al fallo. Te quedaba menos de una repetición de media.`,
       });
     }
   }
@@ -343,7 +346,7 @@ function buildNotes(input: {
   if (sube.length) {
     notes.push({
       kind: 'good',
-      text: `Toca subir peso en ${sube.length === 1 ? sube[0]?.name : `${sube.length} ejercicios`}: cerraste el rango de repeticiones en todas las series.`,
+      text: `La app propone subir peso en ${sube.length === 1 ? sube[0]?.name : `${sube.length} ejercicios`}. Consulta el detalle de cada ejercicio.`,
     });
   }
 

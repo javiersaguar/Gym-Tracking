@@ -36,7 +36,7 @@ const since = (hours: number) => (hours < RECOVERY_HOURS ? `${Math.max(1, Math.r
 /** Qué conclusión se saca del mapa, para quien no quiera leer once filas. */
 function coverage(states: MuscleState[]): string {
   const short = states.filter((s) => s.setsPerWeek < WEEKLY_SETS[0]).sort((a, b) => a.setsPerWeek - b.setsPerWeek);
-  if (!short.length) return `Todos tus músculos pasan de ${WEEKLY_SETS[0]} series por semana.`;
+  if (!short.length) return `Todos tus músculos llegan a ${WEEKLY_SETS[0]} series por semana.`;
   if (short.length === states.length) return `Ningún músculo llega todavía a ${WEEKLY_SETS[0]} series por semana.`;
   const names = short.slice(0, 3).map((s) => low(s.muscle));
   return short.length > 3
@@ -227,7 +227,7 @@ export function Mapa({ sessions, days, onDays }: { sessions: Session[]; days: nu
               <p className="mt-2 text-body text-ink-muted">
                 {rest?.at == null
                   ? 'No lo has entrenado en las dos últimas semanas.'
-                  : `${plural(rest.sets, 'serie')} hace ${since(rest.hours as number)}. ${rest.left > 0 ? `Le faltan unas ${Math.ceil(rest.left)} h para las 48.` : 'Ya puedes volver a darle.'}`}
+                  : `${plural(rest.sets, 'serie')} hace ${since(rest.hours as number)}. ${rest.left > 0 ? `Le faltan unas ${Math.ceil(rest.left)} h para las 48.` : 'Han pasado al menos 48 h.'}`}
               </p>
             ) : (
               state && (
@@ -256,7 +256,7 @@ export function Mapa({ sessions, days, onDays }: { sessions: Session[]; days: nu
           <section>
             <SectionTitle hint={coverage(states)}>Series por semana</SectionTitle>
             <BarList
-              bandLabel={`De ${WEEKLY_SETS[0]} a ${WEEKLY_SETS[1]}, lo recomendado para crecer`}
+              bandLabel={`De ${WEEKLY_SETS[0]} a ${WEEKLY_SETS[1]} series como referencia`}
               data={[...states]
                 .sort((a, b) => b.setsPerWeek - a.setsPerWeek)
                 .map((s) => ({
@@ -271,7 +271,7 @@ export function Mapa({ sessions, days, onDays }: { sessions: Session[]; days: nu
                 }))}
             />
             <p className="mt-4 text-caption text-ink-muted">
-              Una serie cuenta entera para el músculo que hace el ejercicio y media para el que ayuda, como en los estudios.
+              Una serie cuenta entera para el músculo principal y media para el que ayuda. Sujetar el peso sin moverlo queda fuera del recuento.
             </p>
           </section>
         ))}
@@ -288,7 +288,7 @@ function Recovery({ list, picked, onPick }: { list: Freshness[]; picked: Muscle 
   return (
     <>
       <section>
-        <SectionTitle hint={busy.length ? 'La barra llena son 48 horas, lo que tarda en volver la fuerza tras llegar al fallo.' : undefined}>
+        <SectionTitle hint={busy.length ? 'La barra muestra el tiempo desde el último entreno. Las 48 horas son una referencia.' : undefined}>
           Recuperándose
         </SectionTitle>
         <BarList
@@ -308,7 +308,7 @@ function Recovery({ list, picked, onPick }: { list: Freshness[]; picked: Muscle 
       </section>
       {ready.length > 0 && (
         <section>
-          <SectionTitle hint="Es una media de estudios. Si notas cansancio, hazle caso al cuerpo.">Listos para entrenar</SectionTitle>
+          <SectionTitle hint="Tiempo desde el último entreno con al menos dos series para ese músculo.">48 horas o más</SectionTitle>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
             {ready.map((f) => (
               <li key={f.muscle}>
@@ -338,7 +338,7 @@ function Rested({ f }: { f?: Freshness }) {
     <>le faltan {Math.ceil(f.left)} h</>
   ) : (
     <span className="inline-flex items-center gap-1 text-good-ink">
-      <Icon name="hecho" className="h-3 w-3" /> listo
+      <Icon name="hecho" className="h-3 w-3" /> 48 h o más
     </span>
   );
 }
@@ -357,7 +357,7 @@ function WeeklySets({ sessions, muscle }: { sessions: Session[]; muscle: Muscle 
           label: i === weeks.length - 1 ? 'esta semana' : `semana del ${shortDate(w.at)}`,
         }))}
         format={(v) => kg(v)}
-        reference={{ value: WEEKLY_SETS[0], label: `${WEEKLY_SETS[0]}, el mínimo recomendado` }}
+        reference={{ value: WEEKLY_SETS[0], label: `${WEEKLY_SETS[0]}, referencia semanal` }}
       />
     </div>
   );

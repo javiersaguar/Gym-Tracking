@@ -88,7 +88,7 @@ export function Resumen({
               <li key={pr.exerciseId} style={order(i)} className="flex items-center gap-4 rounded-xl bg-accent-wash p-4">
                 <Icon name="trofeo" className="stamp h-7 w-7 text-accent" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body font-semibold text-ink">{pr.name}</span>
+                  <span className="block text-body font-semibold text-ink">{pr.name}</span>
                   <span className="tnum block text-caption text-ink-muted">
                     {setText(pr)}, unos {kilos(pr.e1rm, 0)} a una repetición
                   </span>
@@ -114,12 +114,12 @@ export function Resumen({
 
       {split && story && (
         <section>
-          <SectionTitle hint={story.text}>¿Descanso o mejora real?</SectionTitle>
+          <SectionTitle hint={story.text}>Efecto estimado del descanso</SectionTitle>
           <ChangeList
             data={[
               { key: 'total', label: 'Volumen total', value: split.totalPct, display: signedPct(split.totalPct) },
               { key: 'descanso', label: 'Por el descanso', value: split.restPct, display: signedPct(split.restPct) },
-              { key: 'real', label: 'Tuyo', value: split.realPct, display: signedPct(split.realPct) },
+              { key: 'real', label: 'A igual descanso', value: split.realPct, display: signedPct(split.realPct) },
             ]}
           />
         </section>
@@ -127,7 +127,7 @@ export function Resumen({
 
       {muscles.length > 0 && (
         <section>
-          <SectionTitle hint="Un 100 es lo que venías haciendo este día. El descanso no puntúa: solo ayuda a entender el volumen.">
+          <SectionTitle hint="El 100 representa tu referencia para ese día. La app ajusta el volumen según los descansos.">
             Por grupo muscular
           </SectionTitle>
           <MuscleTable rows={muscles} />

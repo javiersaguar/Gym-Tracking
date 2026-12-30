@@ -57,8 +57,7 @@ export function Fuerza({
         <Ventana days={days} onDays={onDays} />
         <p className="mt-6 text-title font-semibold text-ink">{verdict(lifts, days)}</p>
         <p className="mt-1.5 text-caption text-ink-muted">
-          Solo cuenta como cambio lo que pasa del {margin}. Es lo que varía tu fuerza de un día a otro sin que hayas mejorado ni
-          empeorado.
+          La app marca una subida o bajada cuando la tendencia de tu máximo estimado supera el {margin}. Es un margen orientativo.
         </p>
       </section>
 
@@ -83,7 +82,7 @@ function verdict(lifts: LiftTrend[], days: number): string {
   if (!lifts.length) return `No hay entrenos en ${spanName(days)}.`;
   const n = (t: Trend) => lifts.filter((l) => l.trend === t).length;
   const [up, down, same] = [n('sube'), n('baja'), n('igual')];
-  if (up + down + same === 0) return 'Todavía no hay entrenos bastantes para ver una tendencia.';
+  if (up + down + same === 0) return 'Aún faltan entrenos para ver una tendencia.';
   const parts = [
     up && `${up} ${up === 1 ? 'sube' : 'suben'}`,
     down && `${down} ${down === 1 ? 'baja' : 'bajan'}`,
@@ -104,7 +103,7 @@ export function SideGaps({ gaps }: { gaps: SideGap[] }) {
         key: g.exerciseId,
         label: g.name,
         value: g.pct,
-        display: g.real ? `${g.pct > 0 ? 'Derecho' : 'Izquierdo'}, ${percent(Math.abs(g.pct))} más` : 'Iguales',
+        display: g.real ? `${g.pct > 0 ? 'Derecho' : 'Izquierdo'}, ${percent(Math.abs(g.pct))} más` : 'En el margen',
         note: `Izquierdo, ${kilos(g.left, 0)} a una repetición. Derecho, ${kilos(g.right, 0)}`,
       }))}
     />
