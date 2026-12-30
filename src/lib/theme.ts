@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isDemo } from './storage';
 import type { Settings } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -37,7 +38,7 @@ system?.addEventListener('change', paint);
 export function applyTheme(next: Settings['theme']): void {
   choice = next;
   try {
-    localStorage.setItem(KEY, next);
+    if (!isDemo()) localStorage.setItem(KEY, next);
   } catch {
     /* sin almacenamiento: se decide en cada arranque */
   }

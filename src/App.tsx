@@ -146,7 +146,10 @@ export default function App() {
       className={cx('mx-auto min-h-[100dvh] max-w-lg px-5', bare ? '' : 'pb-28')}
       style={{ '--bottom-bar': isEntreno ? '10.5rem' : isPortada ? '0.5rem' : '4.5rem' } as React.CSSProperties}
     >
-      {isDemo() && <DemoBanner onExit={stopDemo} />}
+      {isDemo() && <DemoBanner onExit={() => {
+        stopDemo();
+        goHome();
+      }} />}
       {!bare && (
         <TopBar
           onHome={goHome}

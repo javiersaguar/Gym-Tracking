@@ -11,6 +11,8 @@
  * se deduce del reloj, nunca de un contador que se incrementa. Así no se
  * pierde ni un segundo aunque el navegador congele los temporizadores.
  */
+import { isDemo, subscribe } from './storage';
+
 const KEY = 'gym-tracking:timer';
 
 export type Slot = { exIdx: number; setIdx: number };
@@ -36,8 +38,18 @@ export type TimerSnapshot = {
 
 const EMPTY: TimerSnapshot = { startedAt: null, kind: 'series', slot: null, pending: null };
 
-let state: TimerSnapshot = load();
+let state: TimerSnapshot = isDemo() ? { ...EMPTY } : load();
 const listeners = new Set<() => void>();
+
+/* El ejemplo tiene su propio reloj. Al salir, el real sigue contando
+   desde el instante en que se dejó, también si se recargó la pestaña. */
+let example = isDemo();
+subscribe(() => {
+  if (example === isDemo()) return;
+  example = isDemo();
+  state = example ? { ...EMPTY } : load();
+  for (const listener of listeners) listener();
+});
 
 function load(): TimerSnapshot {
   if (typeof localStorage === 'undefined') return { ...EMPTY };
@@ -60,7 +72,7 @@ function load(): TimerSnapshot {
 function commit(next: TimerSnapshot) {
   state = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    if (!example) localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
     /* sin almacenamiento: el cronómetro sigue funcionando en memoria */
   }

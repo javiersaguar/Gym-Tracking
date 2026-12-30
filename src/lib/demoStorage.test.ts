@@ -63,6 +63,19 @@ const mine = {
 };
 
 describe('modo demo', () => {
+  it('el descanso del ejemplo no cambia el reloj del entreno real', async () => {
+    const timer = await import('./timer');
+    timer.startRest({ exIdx: 1, setIdx: 2 });
+    const real = timer.getTimer();
+    demo.startDemo();
+    expect(timer.getTimer().startedAt).toBeNull();
+    timer.startRest(null, 'brazos');
+    timer.stopRest();
+    demo.stopDemo();
+    expect(timer.getTimer()).toEqual(real);
+    expect(JSON.parse(disk.getItem('gym-tracking:timer')!)).toEqual(real);
+  });
+
   it('sustituye lo que ve la app sin tocar lo guardado', () => {
     storage.update((s) => ({ ...s, sessions: [mine] }));
     storage.flushNow();
