@@ -8,7 +8,6 @@ import { clock, duration, hhmm, kg, longDate, plural, tonnage } from '../lib/for
 import { haptic } from '../lib/hooks';
 import { exerciseStats, isFilled, sessionStats } from '../lib/metrics';
 import { limbs } from '../lib/session';
-import { markBackedUp } from '../lib/storage';
 import { toast } from '../lib/toast';
 import type { Session, Store } from '../lib/types';
 
@@ -70,7 +69,6 @@ export function Registro({ store, onStart }: { store: Store; onStart: () => void
   const save = () => {
     /* La marca del principio es lo que hace que Excel abra bien los acentos. */
     download(`\uFEFF${toCsv(store.sessions)}`, `gym-tracking-registro-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
-    markBackedUp();
     toast('Registro descargado en CSV');
   };
 
@@ -132,7 +130,7 @@ const Entry = memo(function Entry({
           <span className="block text-caption text-ink-muted">
             {longDate(session.start)}, {hhmm(session.start)}
           </span>
-          <span className="mt-0.5 block truncate text-title font-semibold text-ink">{session.dayName}</span>
+          <span className="mt-0.5 block text-title font-semibold text-ink">{session.dayName}</span>
           <span className="tnum mt-0.5 block text-caption text-ink-muted">
             {tonnage(stats.tonnage)}, {plural(Math.round(stats.sets), 'serie')}, {duration(stats.durationSec)}
           </span>
@@ -155,7 +153,7 @@ function Detail({ session, restAvg }: { session: Session; restAvg: number | null
         if (!done.length) return null;
         const withSides = done.some((s) => s.sideRestSec != null);
         return (
-          <div key={`${ex.exerciseId}-${i}`}>
+          <div key={`${ex.exerciseId}-${i}`} className="min-w-0 overflow-x-auto">
             <div className="flex items-baseline justify-between gap-3 border-b border-line pb-1.5">
               <h3 className="text-body font-semibold">{ex.name}</h3>
               <span className="tnum shrink-0 text-caption text-ink-muted">{tonnage(exerciseStats(ex).tonnage)}</span>
@@ -221,7 +219,7 @@ function Detail({ session, restAvg }: { session: Session; restAvg: number | null
       <p className="tnum text-micro text-ink-faint">
         {restAvg != null && `Descanso medio de ${clock(restAvg)}. `}
         {session.exercises.some((e) => e.sets.some((s) => s.restFrom === 'auto')) &&
-          'Con asterisco, los que el reloj marcó en menos de un minuto y se cuentan por defecto.'}
+          'El asterisco indica un descanso ajustado por la regla automática.'}
       </p>
     </div>
   );

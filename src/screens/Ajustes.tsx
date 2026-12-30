@@ -44,7 +44,7 @@ async function save(format: 'json' | 'csv', store: Store) {
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: 'Copia de Gym Tracking' });
-      markBackedUp();
+      if (!csv) markBackedUp();
       toast('Copia compartida');
       return;
     } catch (e) {
@@ -53,7 +53,7 @@ async function save(format: 'json' | 'csv', store: Store) {
     }
   }
   download(body, name, type);
-  markBackedUp();
+  if (!csv) markBackedUp();
   toast(csv ? 'Registro descargado en CSV' : 'Copia descargada');
 }
 
@@ -100,7 +100,7 @@ export function Ajustes({ store }: { store: Store }) {
         <SectionTitle>Descansos</SectionTitle>
         <SwitchRow
           title="Corregir los que se te olvidan"
-          hint={`Si el reloj marca menos de ${clock(rule.below)}, es que se te pasó darle: cuenta como ${clock(rule.value)}.`}
+          hint={`Si el reloj marca menos de ${clock(rule.below)}, se cuenta como ${clock(rule.value)}. Se conserva el tiempo original.`}
           on={rule.on}
           onChange={(on) => updateRestRule({ on })}
         />
@@ -289,9 +289,9 @@ export function Ajustes({ store }: { store: Store }) {
             <a className="font-medium text-accent" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
               CC Attribution 4.0 International
             </a>
-            . Modificado: simplificado y con el dorsal ancho y el recto abdominal añadidos.
+            . Se simplificó la malla, se ajustó el volumen y se añadieron el dorsal ancho, el recto y el transverso abdominales y el ligamento de la columna. La figura articulada usa una cabeza de maniquí y manos cerradas.
           </p>
-          <p>Iconos: Phosphor Icons, licencia MIT. Titulares: Instrument Serif, licencia OFL.</p>
+          <p>Iconos de Phosphor Icons, licencia MIT. Tipografía Instrument Serif, licencia OFL.</p>
         </div>
       </section>
 

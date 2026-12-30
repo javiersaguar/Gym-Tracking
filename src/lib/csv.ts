@@ -45,6 +45,9 @@ const COLUMNS = [
   'descanso_origen',
   'descanso_medido_seg',
   'descanso_brazos_seg',
+  'inicio_ms',
+  'fin_ms',
+  'serie_ms',
 ] as const;
 
 function esc(v: string | number | null | undefined): string {
@@ -98,6 +101,9 @@ export function toCsv(sessions: Session[]): string {
             set.restFrom ?? '',
             set.restRaw ?? '',
             set.sideRestSec ?? '',
+            s.start,
+            s.end ?? '',
+            set.at || s.start,
           ].join(SEP),
         );
       });
@@ -149,7 +155,20 @@ export type CsvImport = { sessions: Session[]; rows: number };
  * de modo que también entra un CSV editado a mano.
  */
 export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: false; error: string } {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  // Las notas pueden ocupar varias líneas. Solo se corta entre filas completas.
+  const lines: string[] = [];
+  let quoted = false;
+  let begin = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') quoted = !quoted;
+    if (text[i] === '\n' && !quoted) {
+      const row = text.slice(begin, i).trimEnd();
+      if (row.trim()) lines.push(row);
+      begin = i + 1;
+    }
+  }
+  if (quoted) return { ok: false, error: 'El CSV tiene un campo entrecomillado sin cerrar.' };
+  if (text.slice(begin).trim()) lines.push(text.slice(begin).trimEnd());
   if (lines.length < 2) return { ok: false, error: 'El archivo no tiene filas de datos.' };
 
   const header = splitLine(lines[0] as string).map((h) => h.trim().toLowerCase());
@@ -167,7 +186,7 @@ export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: fal
 
     const date = get('fecha') ?? '';
     const time = get('hora') ?? '00:00';
-    const start = new Date(`${date}T${time}:00`).getTime();
+    const start = optNum(get('inicio_ms')) ?? new Date(`${date}T${time}:00`).getTime();
     if (!Number.isFinite(start)) continue;
 
     const key = get('sesion_id') || `${date}#${get('dia_indice') ?? ''}`;
@@ -182,7 +201,7 @@ export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: fal
         dayIndex: num(get('dia_indice')) || 1,
         dayName: get('dia_nombre') || 'Importado',
         start,
-        end: start,
+        end: optNum(get('fin_ms')) ?? start,
         exercises: [],
         feel: optNum(get('sensacion')),
         ...(get('nota') ? { note: get('nota') as string } : {}),
@@ -214,7 +233,7 @@ export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: fal
       session.exercises.push(ex);
     }
 
-    const at = start;
+    const at = optNum(get('serie_ms')) ?? start;
     const raw = optNum(get('descanso_medido_seg'));
     const from = get('descanso_origen');
     const between = optNum(get('descanso_brazos_seg'));
@@ -237,7 +256,7 @@ export function fromCsv(text: string): { ok: true; data: CsvImport } | { ok: fal
       done: true,
     });
     rows += 1;
-    session.end = Math.max(session.end ?? start, at);
+    if (optNum(get('fin_ms')) == null) session.end = Math.max(session.end ?? start, at);
   }
 
   const sessions = [...bySession.values()].filter((s) => s.exercises.some((e) => e.sets.length));

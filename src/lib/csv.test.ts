@@ -57,6 +57,17 @@ describe('exportar a CSV', () => {
 });
 
 describe('importar CSV', () => {
+  it('conserva los horarios y las notas de varias líneas al volver a importar', () => {
+    const note = 'Primera línea\nSegunda línea con "comillas" y punto y coma; final';
+    const res = fromCsv(toCsv([{ ...session, note }]));
+    if (!res.ok) throw new Error(res.error);
+    const copy = res.data.sessions[0]!;
+    expect(copy.note).toBe(note);
+    expect(copy.start).toBe(session.start);
+    expect(copy.end).toBe(session.end);
+    expect(copy.exercises[0]?.sets[1]?.at).toBe(T0 + 60_000);
+  });
+
   it('reconstruye la sesión que acaba de exportar', () => {
     const res = fromCsv(toCsv([session]));
     expect(res.ok).toBe(true);
