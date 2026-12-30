@@ -128,12 +128,16 @@ self.addEventListener('fetch', (event) => {
      gimnasio, con una raya de cobertura, esperar a que falle una petición es
      lo que hace que una app tarde en abrir. Las versiones nuevas llegan por la
      instalación de arriba, enteras, y no archivo a archivo. */
+  // Los recursos del build son estáticos. El servidor local puede añadir
+  // Vary: Origin y el navegador enviar Origin al importar un módulo,
+  // aunque la descarga inicial del mismo archivo no lo incluyera.
   const key = request.mode === 'navigate' ? INDEX : request;
+  const options = { ignoreVary: true };
   event.respondWith(
     caches
       .open(CACHE)
-      .then((c) => c.match(key))
-      .then((hit) => hit ?? caches.match(key))
+      .then((c) => c.match(key, options))
+      .then((hit) => hit ?? caches.match(key, options))
       .then((hit) => hit ?? fetch(request)),
   );
 });
