@@ -104,8 +104,8 @@ export function demonstratedCapacity(set: LoggedSet): number {
   /* Por lados, la capacidad es la del lado que más demostró: es lo que se ha
      probado que se puede hacer, no el promedio de los dos brazos. */
   return Math.max(
-    e1RMCapacity(set.weight, set.reps, set.rir),
-    set.right ? e1RMCapacity(set.right.weight, set.right.reps, set.rir) : 0,
+    set.reps > 0 ? e1RMCapacity(set.weight, set.reps, set.rir) : 0,
+    set.right?.reps ? e1RMCapacity(set.right.weight, set.right.reps, set.rir) : 0,
   );
 }
 
@@ -914,6 +914,13 @@ export function muscleSeries(sessions: Session[], muscle: Muscle): Point[] {
  */
 export type RestPoint = { rest: number; ratio: number; at: number; weight: number; reps: number; right?: LoggedSet['right'] };
 
+/** Comparar repeticiones exige la misma carga y el mismo número de lados. */
+export function comparableLoad(first: LoggedSet, set: LoggedSet): boolean {
+  if (first.reps <= 0 || set.reps <= 0 || Math.abs(set.weight - first.weight) > 0.01) return false;
+  if (!first.right && !set.right) return true;
+  return !!first.right?.reps && !!set.right?.reps && Math.abs(set.right.weight - first.right.weight) <= 0.01;
+}
+
 export function restVsPerformance(sessions: Session[], exerciseId: string): RestPoint[] {
   const points: RestPoint[] = [];
   for (const s of sessions) {
@@ -926,11 +933,7 @@ export function restVsPerformance(sessions: Session[], exerciseId: string): Rest
         /* Un descanso puesto por la regla no es un dato: nadie lo midió. */
         if (i === 0 || set.restSec == null || set.restFrom === 'auto') return;
         /* Solo tiene sentido comparar repeticiones a la misma carga. */
-        if (Math.abs(set.weight - first.weight) > 0.01) return;
-        if (first.right || set.right) {
-          if (!first.right?.reps || !set.right?.reps || set.reps <= 0) return;
-          if (Math.abs(set.right.weight - first.right.weight) > 0.01) return;
-        }
+        if (!comparableLoad(first, set)) return;
         points.push({
           rest: set.restSec,
           ratio: setReps(set) / setReps(first),

@@ -141,14 +141,14 @@ function verdictFor(components: Component[], score: number | null, setsPerWeek: 
   switch (weakest.key) {
     case 'volumen':
       return setsPerWeek > WEEKLY_SETS[1]
-        ? `Pasa de ${WEEKLY_SETS[1]} series por semana: las de más ya no suelen sumar.`
-        : `Le faltan series: lo recomendado empieza en ${WEEKLY_SETS[0]} por semana.`;
+        ? `Pasa de ${WEEKLY_SETS[1]} series por semana, por encima de la referencia de la app.`
+        : `Le faltan series para llegar a la referencia de ${WEEKLY_SETS[0]} por semana.`;
     case 'frecuencia':
       return 'Lo entrenas menos de dos veces por semana.';
     case 'intensidad':
-      return 'Te sobran repeticiones en la recámara: aprieta más.';
+      return 'El RIR medio indica que te quedaron más de tres repeticiones en reserva.';
     case 'progreso':
-      return 'El volumen está, pero no avanza: cambia carga o descanso.';
+      return 'El índice de progreso está por debajo de tu referencia.';
   }
 }
 
@@ -162,7 +162,7 @@ export function muscleStates(sessions: Session[], days: number, now = Date.now()
   const ordered = [...sessions].sort((a, b) => b.start - a.start);
   const from = now - days * 86_400_000;
 
-  /* Índice de progreso por grupo: la mediana de los índices de las sesiones
+  /* Índice de progreso por grupo: la media de los índices de las sesiones
      dentro de la ventana, cada una comparada contra lo que hubo antes. */
   const indices = new Map<Muscle, number[]>();
   ordered.forEach((s, i) => {

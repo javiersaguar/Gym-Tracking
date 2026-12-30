@@ -2,12 +2,14 @@ import { clock, duration, kg, kilos, percent, plural, setText, tonnage } from '.
 import {
   attribution,
   bestSide,
+  comparableLoad,
   exerciseStats,
   isFilled,
   muscleProgress,
   prsInSession,
   sessionIndex,
   setHeaviest,
+  setReps,
   sessionStats,
   type Attribution,
   type ExerciseStats,
@@ -328,17 +330,17 @@ function buildNotes(input: {
   for (const ex of session.exercises) {
     const done = ex.sets.filter(isFilled);
     if (done.length < 2) continue;
-    const first = done[0] as { reps: number };
-    const last = done[done.length - 1] as { reps: number };
-    if (first.reps > 0 && last.reps / first.reps < 0.6) collapses.push(ex.name);
+    const first = done[0]!;
+    const last = done[done.length - 1]!;
+    if (comparableLoad(first, last) && setReps(last) / setReps(first) < 0.6) collapses.push(ex.name);
   }
   if (collapses.length) {
     notes.push({
       kind: 'watch',
       text:
         collapses.length === 1
-          ? `En ${collapses[0]} la última serie cayó más de un ${percent(40)} respecto a la primera: o descansas más, o empiezas con algo menos de peso.`
-          : `Caída fuerte entre la primera y la última serie en ${collapses.length} ejercicios (${collapses.slice(0, 2).join(', ')}…). Suele ser señal de descanso corto para el peso elegido.`,
+          ? `En ${collapses[0]} hiciste más de un ${percent(40)} menos de repeticiones en la última serie que en la primera, con la misma carga.`
+          : `Caída fuerte entre la primera y la última serie en ${collapses.length} ejercicios (${collapses.slice(0, 2).join(', ')}…). Se comparan series con el mismo peso.`,
     });
   }
 

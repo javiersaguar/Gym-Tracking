@@ -133,6 +133,13 @@ describe('avisos', () => {
     expect(a.notes.some((n) => n.kind === 'watch' && /más de un 40\s%/.test(n.text))).toBe(true);
   });
 
+  it('evita avisos de caída al cambiar el peso o mantener las repeticiones totales entre lados', () => {
+    const first = { ...set(20, 10), right: { weight: 20, reps: 4 } };
+    const last = { ...set(20, 4), right: { weight: 20, reps: 10 } };
+    const a = analyse(session('hoy', T0, [exercise('remo', [set(40, 10), set(50, 4)]), exercise('gironda', [first, last])]), []);
+    expect(a.notes.some((n) => n.text.includes('40'))).toBe(false);
+  });
+
   it('cuenta el rango de descansos cuando fue muy dispar', () => {
     const ex = exercise('remo', [set(40, 8, 45), set(40, 8, 300), set(40, 7, 60), set(40, 7, 280)]);
     const a = analyse(session('hoy', T0, [ex]), []);
