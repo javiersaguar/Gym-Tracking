@@ -912,7 +912,7 @@ export function muscleSeries(sessions: Session[], muscle: Muscle): Point[] {
  * Sirve para mirar con los ojos si la fórmula se parece a tu realidad, en vez
  * de tener que creérsela.
  */
-export type RestPoint = { rest: number; ratio: number; at: number; weight: number; reps: number };
+export type RestPoint = { rest: number; ratio: number; at: number; weight: number; reps: number; right?: LoggedSet['right'] };
 
 export function restVsPerformance(sessions: Session[], exerciseId: string): RestPoint[] {
   const points: RestPoint[] = [];
@@ -927,9 +927,14 @@ export function restVsPerformance(sessions: Session[], exerciseId: string): Rest
         if (i === 0 || set.restSec == null || set.restFrom === 'auto') return;
         /* Solo tiene sentido comparar repeticiones a la misma carga. */
         if (Math.abs(set.weight - first.weight) > 0.01) return;
+        if (first.right || set.right) {
+          if (!first.right?.reps || !set.right?.reps || set.reps <= 0) return;
+          if (Math.abs(set.right.weight - first.right.weight) > 0.01) return;
+        }
         points.push({
           rest: set.restSec,
-          ratio: set.reps / first.reps,
+          ratio: setReps(set) / setReps(first),
+          right: set.right,
           at: set.at || s.start,
           weight: set.weight,
           reps: set.reps,

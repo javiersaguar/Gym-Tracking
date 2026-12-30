@@ -15,17 +15,15 @@ function name({ from, to }: RestBucket): string {
   return to == null ? `Más de ${from / 60} min` : `De ${from / 60} a ${to / 60} min`;
 }
 
-const lost = (b: RestBucket) => Math.round(Math.max(0, 100 - b.kept));
+const kept = (b: RestBucket) => Math.round(b.kept);
 
 /** Lo que dicen tus series, en una frase y sin sacar más de lo que hay. Si los
  *  descansos cortos no salen peor, se dice: también es una respuesta. */
 function reading(buckets: RestBucket[]): string {
   const [short, long] = [buckets[0], buckets.at(-1)];
-  if (!short || !long || short === long) return 'Cuando tengas series con descansos distintos, verás cuánto te cuesta acortarlos.';
-  const [a, b] = [name(short).toLowerCase(), name(long).toLowerCase()];
-  return lost(short) > lost(long)
-    ? `Descansando ${a} pierdes un ${percent(lost(short))} de las repeticiones. Descansando ${b}, un ${percent(lost(long))}.`
-    : `En tus series no se nota: descansando ${b} no te salen más repeticiones que descansando ${a}.`;
+  if (!short || !long || short === long) return 'Necesitas al menos cinco series comparables en cada tramo para ver la diferencia.';
+  if (kept(long) === kept(short)) return 'En los tramos más corto y más largo mantuviste el mismo porcentaje de repeticiones.';
+  return `${name(long)} de descanso: ${percent(kept(long))} de las repeticiones. ${name(short)}: ${percent(kept(short))}.`;
 }
 
 export function Descanso({
@@ -79,21 +77,22 @@ export function Descanso({
       <section>
         <Ventana days={days} onDays={onDays} />
         <div className="mt-6">
-          <SectionTitle hint={reading(buckets)}>Cuánto te cuesta descansar poco</SectionTitle>
+          <SectionTitle hint={reading(buckets)}>Repeticiones según el descanso</SectionTitle>
           {buckets.length > 0 && (
             <>
               <BarList
                 zeros
+                max={Math.max(100, ...buckets.map(kept))}
                 data={buckets.map((b) => ({
                   key: String(b.from),
                   label: name(b),
-                  value: lost(b),
-                  display: lost(b) ? `−${percent(lost(b))}` : 'Nada',
+                  value: kept(b),
+                  display: percent(kept(b)),
                   note: plural(b.sets, 'serie'),
                 }))}
               />
               <p className="mt-4 text-caption text-ink-muted">
-                Repeticiones que pierdes respecto a la primera serie del ejercicio, con el mismo peso.
+                Mediana de las repeticiones respecto a la primera serie con el mismo peso. El 100 % equivale a repetirla.
               </p>
             </>
           )}
@@ -102,7 +101,7 @@ export function Descanso({
 
       {cloud && (
         <section>
-          <SectionTitle hint="Cada punto es una serie tuya. La línea es lo que espera la app para descontar el descanso: si tus puntos caen siempre a un lado, no te describe bien.">
+          <SectionTitle hint="Cada punto es una serie. La línea discontinua muestra la estimación de la app para la segunda serie.">
             Serie a serie
           </SectionTitle>
           <Chips items={clouds} value={cloud.id} onPick={setPicked} label="Qué ejercicio" />
@@ -123,7 +122,7 @@ export function Descanso({
 
       {means.length > 1 && (
         <section>
-          <SectionTitle hint="Cuánto varía de un entreno a otro. El análisis ya descuenta estas diferencias.">Descanso medio por entreno</SectionTitle>
+          <SectionTitle hint="Incluye los descansos corregidos y los que ha completado la regla automática.">Descanso medio por entreno</SectionTitle>
           <Columns data={means} format={clock} height={150} ends={[means[0]!.label, means.at(-1)!.label]} />
         </section>
       )}
@@ -131,8 +130,7 @@ export function Descanso({
       {!recent.length && <p className="text-body text-ink-muted">No hay entrenos en {spanName(days)}.</p>}
       {auto > 0 && (
         <p className="text-caption text-ink-muted">
-          En {plural(auto, 'serie')} el reloj marcó menos de {clock(rule.below)} y se cuenta como {clock(rule.value)}. No entran en las
-          comparaciones de arriba, porque nadie las midió.
+          En {plural(auto, 'serie')} el reloj marcó menos de {clock(rule.below)} y se cuenta como {clock(rule.value)}. Se incluyen en la media, pero se excluyen de la comparación de repeticiones.
         </p>
       )}
     </div>

@@ -578,6 +578,14 @@ describe('descanso frente a rendimiento', () => {
     expect(pts[0]?.rest).toBe(60);
   });
 
+  it('compara los dos lados solo si se mantuvo el peso en ambos', () => {
+    const both = (reps: number, weight: number) => ({ ...set(20, 10), right: { reps, weight } });
+    const s = session('a', T0, [exercise('remo', [both(10, 20), both(6, 20), both(8, 15), set(20, 9)])]);
+    const pts = restVsPerformance([s], 'remo');
+    expect(pts).toHaveLength(1);
+    expect(pts[0]?.ratio).toBeCloseTo(0.8);
+  });
+
   it('nunca incluye la primera serie, que no tiene con qué compararse', () => {
     const s = session('a', T0, [exercise('remo', [set(40, 10, 300)])]);
     expect(restVsPerformance([s], 'remo')).toHaveLength(0);
