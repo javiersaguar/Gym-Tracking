@@ -1,6 +1,7 @@
 import { kg } from './format';
 import { balance, muscleProgress, WEEKLY_SETS, type Balance } from './metrics';
-import { MUSCLE_LABEL, MUSCLES, type Muscle, type Session } from './types';
+import { samePlace } from './places';
+import { MUSCLE_LABEL, MUSCLES, type Muscle, type Routine, type Session } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Estado de cada grupo muscular
@@ -157,7 +158,7 @@ function verdictFor(components: Component[], score: number | null, setsPerWeek: 
  * ventana se aplica dentro, y el progreso necesita mirar más atrás que la
  * propia ventana para tener con qué comparar.
  */
-export function muscleStates(sessions: Session[], days: number, now = Date.now()): MuscleState[] {
+export function muscleStates(sessions: Session[], days: number, now = Date.now(), routines: Routine[] = []): MuscleState[] {
   const bal = balance(sessions, days, now);
   const ordered = [...sessions].sort((a, b) => b.start - a.start);
   const from = now - days * 86_400_000;
@@ -167,7 +168,7 @@ export function muscleStates(sessions: Session[], days: number, now = Date.now()
   const indices = new Map<Muscle, number[]>();
   ordered.forEach((s, i) => {
     if (s.start < from) return;
-    for (const p of muscleProgress(s, ordered.slice(i + 1))) {
+    for (const p of muscleProgress(s, samePlace(ordered.slice(i + 1), s, routines))) {
       if (p.index == null) continue;
       const list = indices.get(p.muscle) ?? [];
       list.push(p.index);

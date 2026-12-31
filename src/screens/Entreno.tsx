@@ -23,6 +23,7 @@ import { clock, duration, plural, setText } from '../lib/format';
 import { haptic, useKeepAwake, useTimer } from '../lib/hooks';
 import { personalBests, setE1RM, setReps } from '../lib/metrics';
 import { prefersReduced } from '../lib/motion';
+import { placeOf, samePlace, seedsAt } from '../lib/places';
 import { fillFrom, referenceFor, sourceLabel, suggestionFor } from '../lib/reference';
 import {
   averageRest,
@@ -75,15 +76,19 @@ export function Entreno({
 
   useKeepAwake(store.settings.keepAwake);
 
-  const { sessions, seedRefs, settings } = store;
-  const bests = useMemo(() => personalBests(sessions, seedRefs), [sessions, seedRefs]);
+  const { seedRefs, settings, routines } = store;
+  /* Las marcas de aquí son solo las de este gimnasio. */
+  const { routineId } = active;
+  const place = placeOf({ routineId }, routines);
+  const sessions = useMemo(() => samePlace(store.sessions, { routineId }, routines), [store.sessions, routineId, routines]);
+  const bests = useMemo(() => personalBests(sessions, seedsAt({ seedRefs, routines }, place)), [sessions, seedRefs, routines, place]);
   const bestsRef = useRef(bests);
   bestsRef.current = bests;
 
   const ids = active.exercises.map((e) => e.exerciseId).join('|');
   const references = useMemo(
-    () => new Map(ids.split('|').map((id) => [id, referenceFor({ sessions, seedRefs }, id, active.dayId, active.id)])),
-    [ids, sessions, seedRefs, active.dayId, active.id],
+    () => new Map(ids.split('|').map((id) => [id, referenceFor({ sessions, seedRefs, routines }, id, { dayId: active.dayId, routineId }, active.id)])),
+    [ids, sessions, seedRefs, routines, active.dayId, routineId, active.id],
   );
 
   const progress = progressOf(active);
@@ -311,7 +316,7 @@ export function Entreno({
             firstSet={i === 0}
             rule={settings.restRule}
             step={settings.weightStep}
-            routineId={active.routineId}
+            place={place}
             onOpen={openSet}
             onMark={mark}
             onMenu={showMenu}

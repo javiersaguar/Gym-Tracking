@@ -14,7 +14,7 @@ import { WEEKLY_SETS } from '../../lib/metrics';
 import { prefersReduced } from '../../lib/motion';
 import { muscleStates, stateLabel, type MuscleState } from '../../lib/muscleState';
 import { useThemeName } from '../../lib/theme';
-import { MUSCLE_LABEL, type Muscle, type Session } from '../../lib/types';
+import { MUSCLE_LABEL, type Muscle, type Routine, type Session } from '../../lib/types';
 import { Ventana } from './comun';
 
 type Mode = 'estado' | 'descanso';
@@ -44,7 +44,7 @@ function coverage(states: MuscleState[]): string {
     : `Por debajo de ${WEEKLY_SETS[0]} series por semana: ${listed(names)}.`;
 }
 
-export function Mapa({ sessions, days, onDays }: { sessions: Session[]; days: number; onDays: (d: number) => void }) {
+export function Mapa({ sessions, routines, days, onDays }: { sessions: Session[]; routines: Routine[]; days: number; onDays: (d: number) => void }) {
   const theme = useThemeName();
   const figure = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode>('estado');
@@ -55,7 +55,7 @@ export function Mapa({ sessions, days, onDays }: { sessions: Session[]; days: nu
      toca el cuerpo ya tiene delante lo que ha tocado. */
   const [facing, setFacing] = useState<{ muscle: Muscle | null; head: string | null }>({ muscle: null, head: null });
 
-  const states = useMemo(() => muscleStates(sessions, days), [sessions, days]);
+  const states = useMemo(() => muscleStates(sessions, days, undefined, routines), [sessions, days, routines]);
   const fresh = useMemo(() => freshness(sessions), [sessions]);
   const heads = useMemo(() => (detail ? headStates(sessions, detail, days) : []), [sessions, detail, days]);
   const byMuscle = useMemo(() => new Map(states.map((s) => [s.muscle, s])), [states]);

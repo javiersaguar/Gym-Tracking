@@ -39,8 +39,8 @@ export function Resumen({
     const history = store.sessions
       .filter((s) => s.id !== session.id && s.start < session.start)
       .sort((a, b) => b.start - a.start);
-    return analyse(session, history, store.seedRefs, store.settings.weightStep);
-  }, [store.sessions, store.seedRefs, store.settings.weightStep, session]);
+    return analyse(session, history, store.seedRefs, store.settings.weightStep, store.routines);
+  }, [store.sessions, store.seedRefs, store.settings.weightStep, store.routines, session]);
 
   const { stats, index, verdict, headline, muscles, prs, notes, exercises, attribution: split } = analysis;
   const tone = indexTone(index);

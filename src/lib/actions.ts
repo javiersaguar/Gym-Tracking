@@ -198,7 +198,7 @@ function suggested(exIdx: number, setIdx: number) {
   const store = getStore();
   const ex = store.active?.exercises[exIdx];
   if (!store.active || !ex) return null;
-  return suggestionFor(ex, setIdx, referenceFor(store, ex.exerciseId, store.active.dayId, store.active.id));
+  return suggestionFor(ex, setIdx, referenceFor(store, ex.exerciseId, store.active, store.active.id));
 }
 
 /** Deja un ejercicio como estaba. Es lo que hay detrás de «Deshacer». */

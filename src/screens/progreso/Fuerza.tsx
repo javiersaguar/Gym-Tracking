@@ -3,18 +3,13 @@ import { ExerciseThumb } from '../../components/ExerciseThumb';
 import { ChangeList, Spark } from '../../components/charts';
 import { SectionTitle, Segmented, cx } from '../../components/ui';
 import { kilos, percent, plural, setText, signedPct } from '../../lib/format';
-import { liftTrends, placeOf, placesOf, RETEST, sideGaps, type LiftTrend, type SideGap, type Trend } from '../../lib/insights';
-import { activeRoutine, MAIN_ROUTINE } from '../../lib/routine';
+import { liftTrends, RETEST, sideGaps, type LiftTrend, type SideGap, type Trend } from '../../lib/insights';
+import { placeOf, placesOf, seedsAt } from '../../lib/places';
+import { activeRoutine } from '../../lib/routine';
 import type { Store } from '../../lib/types';
 import { spanName, useFold, Ventana } from './comun';
 
 const margin = percent(RETEST, 1);
-
-/** Marcas de antes de tener la app: son del gimnasio de siempre. */
-export function seedsAt(store: Store, place: string): Store['seedRefs'] {
-  const main = store.routines.find((r) => r.id === MAIN_ROUTINE);
-  return !main || (main.place ?? main.name) === place ? store.seedRefs : {};
-}
 
 export function Fuerza({
   store,

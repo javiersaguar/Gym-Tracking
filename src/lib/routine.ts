@@ -221,15 +221,16 @@ export type CatalogId = keyof typeof CATALOG;
 
 export const CATALOG_IDS = Object.keys(CATALOG) as CatalogId[];
 
-// En Pueblo se conserva la escala anterior, también al añadir ejercicios.
+// Las máquinas del pueblo que van por placas y aquí no. La prensa y la jaca
+// se cargan con discos en los dos sitios.
 const VILLAGE_PLATES = new Set<CatalogId>([
   'press-inclinado-maquina', 'press-plano-maquina', 'laterales-polea', 'laterales-maquina',
   'cruces-polea-inclinado', 'cruces-polea-banco', 'gemelo-maquina', 'rumano-maquina',
-  'hip-thrust-maquina', 'prensa', 'jaca', 'curl-femoral',
+  'hip-thrust-maquina', 'curl-femoral',
 ]);
 
-export function plateScale(id: string, routineId?: string): Spec['plates'] {
-  if (routineId === VILLAGE_ROUTINE && VILLAGE_PLATES.has(id as CatalogId)) return 'normal';
+export function plateScale(id: string, place?: string): Spec['plates'] {
+  if (place === VILLAGE_PLACE && VILLAGE_PLATES.has(id as CatalogId)) return 'normal';
   return (CATALOG as Record<string, Spec>)[id]?.plates;
 }
 
@@ -298,6 +299,8 @@ export function withDays(routine: Routine, days: Day[]): Routine {
 
 export const MAIN_ROUTINE = 'principal';
 export const VILLAGE_ROUTINE = 'pueblo';
+/** El sitio, que es lo que comparten las copias de su rutina. */
+export const VILLAGE_PLACE = 'Pueblo';
 
 /** El ciclo de siempre: once días, con un descanso también entre el 2 y la
  *  pierna, y el primer press de cada día de pecho en multipower. */
@@ -377,7 +380,7 @@ export function defaultRoutine(): Routine {
  * jalón de allí, que es otra máquina.
  */
 export function villageRoutine(): Routine {
-  return withDays({ id: VILLAGE_ROUTINE, name: 'Pueblo', place: 'Pueblo', days: [] }, [
+  return withDays({ id: VILLAGE_ROUTINE, name: 'Pueblo', place: VILLAGE_PLACE, days: [] }, [
     day('p1', 'Espalda', 'Tirón', [
       ['remo-t', 3],
       ['jalon-pecho', 2],

@@ -17,8 +17,9 @@ import {
   type PrHit,
   type SessionStats,
 } from './metrics';
-import { nextWeight } from './weights';
-import { MUSCLE_LABEL, type LoggedExercise, type LoggedSet, type Session } from './types';
+import { placeOf, samePlace, seedsAt } from './places';
+import { nextWeight, plated } from './weights';
+import { MUSCLE_LABEL, type LoggedExercise, type LoggedSet, type Routine, type Session } from './types';
 
 export type Verdict = 'record' | 'progreso' | 'sostenido' | 'bajon' | 'primera';
 
@@ -105,7 +106,7 @@ function lastTime(history: Session[], exerciseId: string, dayId: string) {
  * tres repeticiones, el peso se queda corto aunque el número diga que vas
  * bien.
  */
-function advise(ex: LoggedExercise, step: number, routineId?: string): ExerciseReview['advice'] {
+function advise(ex: LoggedExercise, step: number, place: string): ExerciseReview['advice'] {
   const done = ex.sets.filter(isFilled);
   if (!done.length) return { move: 'nuevo', text: 'Sin series registradas.' };
 
@@ -115,7 +116,7 @@ function advise(ex: LoggedExercise, step: number, routineId?: string): ExerciseR
   const [low, high] = ex.repRange;
   const reps = done.map(repsOf);
   const topWeight = Math.max(...done.map(setHeaviest));
-  const up = nextWeight(ex.exerciseId, topWeight, 1, step, routineId);
+  const up = nextWeight(ex.exerciseId, topWeight, 1, step, place);
 
   const rirs = done.map((s) => s.rir).filter((x): x is number => x != null);
   const minRir = rirs.length ? Math.min(...rirs) : null;
@@ -129,9 +130,12 @@ function advise(ex: LoggedExercise, step: number, routineId?: string): ExerciseR
     return { move: 'mantiene', text: `Mantén ${kilos(topWeight)}. Es el máximo disponible en el selector.` };
   }
   if (rirs.length === done.length && minRir != null && minRir >= 3 && worst >= low) {
+    /* Entre placas ya hay cuatro o cinco kilos, y nueve en los jalones: con una
+       sobra. Con discos el salto es pequeño y se dan dos. */
+    const target = plated(ex.exerciseId, place) ? up : nextWeight(ex.exerciseId, up, 1, step, place);
     return {
       move: 'sube',
-      text: `Ni en la serie más dura bajaste de RIR ${minRir}: el peso te queda corto. Sube a ${kilos(nextWeight(ex.exerciseId, up, 1, step, routineId))}.`,
+      text: `Ni en la serie más dura bajaste de RIR ${minRir}: el peso te queda corto. Sube a ${kilos(target)}.`,
     };
   }
 
@@ -143,7 +147,7 @@ function advise(ex: LoggedExercise, step: number, routineId?: string): ExerciseR
   }
   if (worst < low) {
     const at = setHeaviest(done[reps.indexOf(worst)] as LoggedSet);
-    const lower = nextWeight(ex.exerciseId, at, -1, step, routineId);
+    const lower = nextWeight(ex.exerciseId, at, -1, step, place);
     if (!lower) return { move: 'mantiene', text: `Mantén ${kilos(at)} y busca llegar a ${low} repeticiones.` };
     return {
       move: 'baja',
@@ -206,18 +210,22 @@ export function restStory({ totalPct, restPct, realPct, restDeltaSec }: Attribut
 /**
  * Análisis completo de una sesión: qué ha pasado, contra qué se compara y qué
  * conviene hacer la próxima vez. `history` son las sesiones anteriores
- * ordenadas de más reciente a más antigua, sin incluir esta.
+ * ordenadas de más reciente a más antigua, sin incluir esta. Pueden ser de
+ * cualquier gimnasio: aquí se compara solo con las del mismo.
  */
 export function analyse(
   session: Session,
-  history: Session[],
+  everywhere: Session[],
   seedRefs: Record<string, { weight: number; reps: number }[]> = {},
   weightStep = 2.5,
+  routines: Routine[] = [],
 ): Analysis {
+  const place = placeOf(session, routines);
+  const history = samePlace(everywhere, session, routines);
   const stats = sessionStats(session);
   const muscles = muscleProgress(session, history);
   const index = sessionIndex(muscles);
-  const prs = prsInSession(session, history, seedRefs);
+  const prs = prsInSession(session, history, seedsAt({ seedRefs, routines }, place));
 
   const verdict: Verdict = prs.length
     ? 'record'
@@ -247,13 +255,13 @@ export function analyse(
         restAvg: st.restAvg,
         rirAvg: st.rirAvg,
         capacity: st.capacity,
-        advice: advise(ex, weightStep, session.routineId),
+        advice: advise(ex, weightStep, place),
       } satisfies ExerciseReview;
     })
     .filter((x): x is ExerciseReview => x !== null);
 
   const attr = attribution(session, history);
-  const notes = buildNotes({ session, history, stats, muscles, prs, exercises });
+  const notes = buildNotes({ session, previous: everywhere[0], stats, muscles, prs, exercises });
   const headline = buildHeadline(verdict, index, stats, prs, muscles);
 
   return { stats, index, verdict, headline, muscles, prs, notes, exercises, attribution: attr };
@@ -291,13 +299,14 @@ function buildHeadline(
 
 function buildNotes(input: {
   session: Session;
-  history: Session[];
+  /** El entreno anterior, en el gimnasio que fuera. */
+  previous: Session | undefined;
   stats: SessionStats;
   muscles: MuscleProgress[];
   prs: PrHit[];
   exercises: ExerciseReview[];
 }): Note[] {
-  const { session, history, stats, muscles, prs, exercises } = input;
+  const { session, previous, stats, muscles, prs, exercises } = input;
   const notes: Note[] = [];
 
   /* Cuánto variaron los descansos dentro de la propia sesión. No es bueno ni
@@ -376,7 +385,7 @@ function buildNotes(input: {
     });
   }
 
-  const gap = history[0] ? Math.round((session.start - history[0].start) / 86_400_000) : null;
+  const gap = previous ? Math.round((session.start - previous.start) / 86_400_000) : null;
   if (gap != null && gap >= 7) {
     notes.push({
       kind: 'info',

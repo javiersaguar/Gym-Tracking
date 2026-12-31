@@ -3,6 +3,7 @@ import { Button, Empty, PageTitle, ScaleDots, Segmented, cx } from '../component
 import { indexTone } from '../lib/analysis';
 import { duration, plural, relativeDay, tonnage } from '../lib/format';
 import { muscleProgress, sessionIndex, sessionStats } from '../lib/metrics';
+import { samePlace } from '../lib/places';
 import { MUSCLE_LABEL, type Muscle, type Session, type Store } from '../lib/types';
 
 const FILTERS = [
@@ -53,7 +54,7 @@ export function Historial({
     const shorts = new Map(routines.flatMap((r) => r.days.map((d) => [d.id, d.short] as const)));
     const ordered = [...sessions].sort((a, b) => b.start - a.start);
     return ordered.map((session, i) => {
-      const progress = muscleProgress(session, ordered.slice(i + 1));
+      const progress = muscleProgress(session, samePlace(ordered.slice(i + 1), session, routines));
       return {
         session,
         stats: sessionStats(session),

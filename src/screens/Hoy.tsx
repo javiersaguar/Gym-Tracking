@@ -57,7 +57,7 @@ export function Hoy({
 
   /* Lo que se va a proponer en la primera serie de cada ejercicio. */
   const plan = useMemo(
-    () => day.exercises.map((e) => ({ ...e, ref: referenceFor(store, e.id, day.id)?.sets[0] ?? null })),
+    () => day.exercises.map((e) => ({ ...e, ref: referenceFor(store, e.id, { dayId: day.id, routineId: cycle.routine.id })?.sets[0] ?? null })),
     [store, day],
   );
 

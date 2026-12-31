@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG_IDS, plateScale, VILLAGE_ROUTINE } from './routine';
+import { CATALOG_IDS, plateScale, VILLAGE_PLACE } from './routine';
 import { nextWeight, nearestWeight } from './weights';
 
 const common = [0, 5, 9, 14, 18, 23, 27, 32, 36, 41, 45, 50, 54, 59, 64, 68];
@@ -32,9 +32,18 @@ describe('pesos de la sesión', () => {
       'predicador-maquina', 'curl-bayesian', 'contractora', 'extension-triceps', 'triceps-nuca',
       'aductor', 'femoral-sentado', 'extension-cuadriceps', 'abs-maquina',
     ]);
-    for (const id of ['laterales-maquina', 'prensa', 'jaca', 'curl-femoral', 'press-plano-maquina']) {
-      expect(nextWeight(id, 68, 1, 2.5, 'principal')).toBe(70.5);
-      expect(nextWeight(id, 68, 1, 2.5, VILLAGE_ROUTINE)).toBe(73);
+    for (const id of ['laterales-maquina', 'curl-femoral', 'press-plano-maquina']) {
+      expect(nextWeight(id, 68, 1, 2.5, 'Gimnasio')).toBe(70.5);
+      expect(nextWeight(id, 68, 1, 2.5, VILLAGE_PLACE)).toBe(73);
+    }
+  });
+
+  it('la prensa y la jaca se cargan con discos en los dos gimnasios', () => {
+    for (const id of ['prensa', 'jaca']) {
+      for (const place of ['Gimnasio', VILLAGE_PLACE]) {
+        expect(nextWeight(id, 100, 1, 2.5, place)).toBe(102.5);
+        expect(nextWeight(id, 100, -1, 5, place)).toBe(95);
+      }
     }
   });
 

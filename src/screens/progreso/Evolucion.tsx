@@ -4,12 +4,13 @@ import { Sheet } from '../../components/Sheet';
 import { Columns, TrendLine } from '../../components/charts';
 import { Pill, Segmented } from '../../components/ui';
 import { kg, kilos, percent, setText, shortDate, signedPct, tonnage } from '../../lib/format';
-import { liftTrends, placeOf, placesOf, RETEST, sideGaps, weeklySets } from '../../lib/insights';
+import { liftTrends, RETEST, sideGaps, weeklySets } from '../../lib/insights';
 import { isFilled, muscleSeries, repMaxTable, WEEKLY_SETS } from '../../lib/metrics';
+import { placeOf, placesOf, seedsAt } from '../../lib/places';
 import { catalogName } from '../../lib/routine';
 import { MUSCLE_LABEL, type Muscle, type Session, type Store } from '../../lib/types';
 import { Part, spanName, Ventana } from './comun';
-import { seedsAt, SideGaps } from './Fuerza';
+import { SideGaps } from './Fuerza';
 
 type Window = { days: number; onDays: (d: number) => void };
 

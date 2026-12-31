@@ -149,7 +149,7 @@ export function demoSessions(now: number): Session[] {
         for (let i = 0; i < ex.plannedSets; i++) {
           /* Las series de después pesan un poco menos y salen a menos
              repeticiones: es lo que pasa cuando se acumula fatiga. */
-          const weight = nearestWeight(ex.id, base * (1 - i * 0.03), spec.step, routine.id);
+          const weight = nearestWeight(ex.id, base * (1 - i * 0.03), spec.step, routine.place);
           const reps = Math.max(3, Math.round(spec.reps - i * 0.9 + (random() * 2 - 1)));
           const rest = Math.round(
             spec.rest * (crowded ? 1.9 + random() * 0.5 : 0.88 + random() * 0.3) + (i === 0 ? 25 : 0),

@@ -1,5 +1,6 @@
 import { isFilled } from './metrics';
 import { relativeDay } from './format';
+import { placeOf, samePlace, seedsAt } from './places';
 import type { LoggedExercise, LoggedSet, Session, SideEntry, Store } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -11,7 +12,8 @@ import type { LoggedExercise, LoggedSet, Session, SideEntry, Store } from './typ
  * del día 5 detrás de otros, y comparar una con otra no dice nada.
  *
  * Solo cuando ese día no se ha hecho nunca con ese ejercicio se mira en otro
- * sitio, y entonces la app dice de dónde sale el número.
+ * día, y entonces la app dice de dónde sale el número. Siempre del mismo
+ * gimnasio: la primera vez que se hace en el otro, se empieza de cero.
  * ──────────────────────────────────────────────────────────────────────── */
 
 export type RefSet = { weight: number; reps: number; right?: SideEntry | null };
@@ -23,7 +25,7 @@ export type Reference = {
   /**
    *   · `ciclo`: el mismo día, la última vez que se hizo.
    *   · `antes`: el mismo día, pero de más atrás, porque la última vez se saltó.
-   *   · `otro`: otro día del ciclo o de otra rutina.
+   *   · `otro`: otro día, en el mismo gimnasio.
    *   · `hoja`: las marcas de antes de tener la app.
    */
   source: 'ciclo' | 'antes' | 'otro' | 'hoja';
@@ -43,14 +45,16 @@ function setsOf(session: Session, exerciseId: string): RefSet[] {
 
 /** Las marcas con las que se compara un ejercicio en un día concreto. */
 export function referenceFor(
-  store: Pick<Store, 'sessions' | 'seedRefs'>,
+  store: Pick<Store, 'sessions' | 'seedRefs' | 'routines'>,
   exerciseId: string,
-  dayId: string,
+  at: { dayId: string; routineId?: string },
   exclude?: string,
 ): Reference | null {
-  const ordered = store.sessions.filter((s) => s.id !== exclude).sort((a, b) => b.start - a.start);
+  const ordered = samePlace(store.sessions, at, store.routines)
+    .filter((s) => s.id !== exclude)
+    .sort((a, b) => b.start - a.start);
 
-  const sameDay = ordered.filter((s) => s.dayId === dayId);
+  const sameDay = ordered.filter((s) => s.dayId === at.dayId);
   for (const [i, s] of sameDay.entries()) {
     const sets = setsOf(s, exerciseId);
     if (sets.length) return { sets, at: s.start, source: i === 0 ? 'ciclo' : 'antes' };
@@ -60,7 +64,7 @@ export function referenceFor(
     if (sets.length) return { sets, at: s.start, source: 'otro' };
   }
 
-  const seed = store.seedRefs[exerciseId];
+  const seed = seedsAt(store, placeOf(at, store.routines))[exerciseId];
   if (seed?.length) return { sets: seed.map((x) => ({ ...x })), at: null, source: 'hoja' };
   return null;
 }

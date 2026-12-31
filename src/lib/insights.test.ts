@@ -3,17 +3,15 @@ import {
   cycleReview,
   freshness,
   liftTrends,
-  placeOf,
-  placesOf,
   RECOVERY_HOURS,
   restBuckets,
-  routineOf,
   sideGaps,
   trendOf,
   weeklySets,
   weeklyTonnage,
   windowTotals,
 } from './insights';
+import { placeOf, placesOf, routineOf } from './places';
 import { defaultRoutine, defaultRoutines, MAIN_ROUTINE } from './routine';
 import type { LoggedExercise, LoggedSet, Session } from './types';
 

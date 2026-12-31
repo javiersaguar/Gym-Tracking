@@ -13,7 +13,8 @@ import {
   type PersonalBest,
   type Point,
 } from './metrics';
-import { MAIN_ROUTINE, catalogName } from './routine';
+import { routineOf } from './places';
+import { catalogName } from './routine';
 import { MUSCLES, type Day, type LoggedExercise, type LoggedSet, type Muscle, type Routine, type Session } from './types';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -33,27 +34,6 @@ import { MUSCLES, type Day, type LoggedExercise, type LoggedSet, type Muscle, ty
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-
-/** De qué rutina es un entreno. Los de antes de que hubiera varias son todos
- *  de la principal. */
-export function routineOf(s: Pick<Session, 'routineId'>): string {
-  return s.routineId ?? MAIN_ROUTINE;
-}
-
-/**
- * En qué gimnasio se hizo. El mismo ejercicio en otro sitio es otra máquina, y
- * sus kilos no son los mismos: 60 en la del pueblo no dicen si has mejorado
- * respecto a los 60 de siempre. Por eso las marcas nunca se mezclan.
- */
-export function placeOf(s: Pick<Session, 'routineId'>, routines: Routine[]): string {
-  const routine = routines.find((r) => r.id === routineOf(s));
-  return routine?.place ?? routine?.name ?? 'Otra rutina';
-}
-
-/** Los sitios en los que se ha entrenado, el más reciente primero. */
-export function placesOf(sessions: Session[], routines: Routine[]): string[] {
-  return [...new Set([...sessions].sort((a, b) => b.start - a.start).map((s) => placeOf(s, routines)))];
-}
 
 /* ── ¿Qué puedo entrenar hoy? ────────────────────────────────────────────── */
 

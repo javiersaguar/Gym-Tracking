@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, PageTitle, Tabs, TextButton } from '../components/ui';
 import { percent, plural, tonnage } from '../lib/format';
-import { placeOf, windowTotals } from '../lib/insights';
+import { windowTotals } from '../lib/insights';
+import { placeOf } from '../lib/places';
 import type { Muscle, Session, Store } from '../lib/types';
 import { Ciclo } from './progreso/Ciclo';
 import { Descanso } from './progreso/Descanso';
@@ -71,7 +72,7 @@ export function Progreso({
       <Tabs className="mt-6" items={TABS} value={tab} onChange={setTab} label="Apartados de progreso" />
 
       <div key={tab} role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label} className="swap pt-6">
-        {tab === 'mapa' && <Mapa sessions={sessions} days={days} onDays={setDays} />}
+        {tab === 'mapa' && <Mapa sessions={sessions} routines={store.routines} days={days} onDays={setDays} />}
         {tab === 'ciclo' && (
           <Ciclo
             store={store}
